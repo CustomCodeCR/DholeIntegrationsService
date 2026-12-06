@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Dhole.Integrations.Domain/Dhole.Integrations.Domain.csproj" />
+    <Project Path="src/Dhole.Integrations.Contracts/Dhole.Integrations.Contracts.csproj" />
+    <Project Path="src/Dhole.Integrations.Application/Dhole.Integrations.Application.csproj" />
+    <Project Path="src/Dhole.Integrations.Persistence/Dhole.Integrations.Persistence.csproj" />
+    <Project Path="src/Dhole.Integrations.Infrastructure/Dhole.Integrations.Infrastructure.csproj" />
+    <Project Path="src/Dhole.Integrations.Api/Dhole.Integrations.Api.csproj" />
+    <Project Path="src/Dhole.Integrations.Workers/Dhole.Integrations.Workers.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Dhole.Integrations.UnitTests/Dhole.Integrations.UnitTests.csproj" />
+    <Project Path="tests/Dhole.Integrations.IntegrationTests/Dhole.Integrations.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

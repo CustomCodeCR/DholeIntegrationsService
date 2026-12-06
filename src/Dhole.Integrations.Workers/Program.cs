@@ -1,0 +1,12 @@
+using CustomCodeFramework.Redis.DependencyInjection;
+using CustomCodeFramework.Redis.Streams.DependencyInjection;
+using Dhole.Integrations.Application.DependencyInjection;
+using Dhole.Integrations.Persistence.DependencyInjection;
+using Dhole.Integrations.Workers.Outbox;
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddApplication();
+builder.Services.AddPersistence(builder.Configuration);
+builder.Services.AddCustomCodeRedis(builder.Configuration);
+builder.Services.AddCustomCodeRedisStreams(builder.Configuration);
+builder.Services.AddHostedService<OutboxProcessor>();
+await builder.Build().RunAsync();

@@ -1,0 +1,65 @@
+-- Candidate schema. Apply only in the isolated integration service database.
+CREATE SCHEMA IF NOT EXISTS integrations;
+CREATE TABLE IF NOT EXISTS integrations.subscriptions (
+    id uuid PRIMARY KEY,
+    provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 100),
+    product text NOT NULL CHECK (length(product) BETWEEN 1 AND 100),
+    enabled boolean NOT NULL DEFAULT false,
+    auth_method text NOT NULL CHECK (auth_method IN ('oauth2','hmac','api_key')),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS integrations.webhook_receipts (
+    id uuid PRIMARY KEY,
+    subscription_id uuid NOT NULL REFERENCES integrations.subscriptions(id),
+    delivery_key text NOT NULL CHECK (delivery_key ~ '^(body|id):[a-f0-9]{64}$'),
+    payload_sha256 text NOT NULL CHECK (payload_sha256 ~ '^[a-f0-9]{64}$'),
+    raw_payload bytea NOT NULL CHECK (octet_length(raw_payload) BETWEEN 1 AND 1048576),
+    received_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (subscription_id, delivery_key)
+);
+CREATE TABLE IF NOT EXISTS integrations.outbox (
+    event_id uuid PRIMARY KEY,
+    receipt_id uuid NOT NULL UNIQUE REFERENCES integrations.webhook_receipts(id),
+    event_type text NOT NULL DEFAULT 'integrations.webhook.received.v1',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+    next_attempt_at timestamptz NOT NULL DEFAULT now(),
+    processed_at timestamptz,
+    dead_lettered_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS integrations_outbox_pending
+ON integrations.outbox(next_attempt_at, event_id)
+WHERE processed_at IS NULL AND dead_lettered_at IS NULL;
+CREATE TABLE IF NOT EXISTS integrations.inbox (
+    consumer text NOT NULL,
+    event_id uuid NOT NULL,
+    processed_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (consumer, event_id)
+);
+
+-- Invoke in READ COMMITTED, commit before HTTP acknowledgment. No public
+-- execution grant; application role and migration owner must be distinct.
+CREATE OR REPLACE FUNCTION integrations.accept_receipt(
+    p_receipt_id uuid, p_subscription_id uuid, p_delivery_key text,
+    p_payload_sha256 text, p_raw_payload bytea, p_received_at timestamptz
+) RETURNS text LANGUAGE plpgsql SECURITY INVOKER AS $$
+DECLARE v_id uuid; v_hash text;
+BEGIN
+    PERFORM 1 FROM integrations.subscriptions
+    WHERE id = p_subscription_id AND enabled FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Subscription unavailable' USING ERRCODE = '42501'; END IF;
+    INSERT INTO integrations.webhook_receipts
+        (id, subscription_id, delivery_key, payload_sha256, raw_payload, received_at)
+    VALUES (p_receipt_id, p_subscription_id, p_delivery_key, p_payload_sha256, p_raw_payload, p_received_at)
+    ON CONFLICT (subscription_id, delivery_key) DO NOTHING RETURNING id INTO v_id;
+    IF v_id IS NOT NULL THEN
+        INSERT INTO integrations.outbox(event_id, receipt_id) VALUES (v_id, v_id);
+        RETURN 'accepted';
+    END IF;
+    SELECT payload_sha256 INTO STRICT v_hash FROM integrations.webhook_receipts
+    WHERE subscription_id = p_subscription_id AND delivery_key = p_delivery_key;
+    IF v_hash = p_payload_sha256 THEN RETURN 'duplicate'; END IF;
+    RETURN 'conflict';
+END;
+$$;
+REVOKE ALL ON FUNCTION integrations.accept_receipt(uuid,uuid,text,text,bytea,timestamptz) FROM PUBLIC;

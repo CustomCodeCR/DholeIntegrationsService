@@ -1,0 +1,25 @@
+services:
+  integrations-api:
+    image: dhole/integrations-api:${DHOLE_IMAGE_TAG:?required}
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+      ASPNETCORE_HTTP_PORTS: "8080"
+      Postgres__ConnectionString: "Host=postgres;Port=5432;Database=dhole_webhooks;Username=${POSTGRES_USER:?required};Password=${POSTGRES_PASSWORD:?required}"
+      Webhooks__Enabled: "false"
+    expose: ["8080"]
+    networks: [staging]
+  integrations-workers:
+    image: dhole/integrations-workers:${DHOLE_IMAGE_TAG:?required}
+    restart: unless-stopped
+    environment:
+      DOTNET_ENVIRONMENT: Staging
+      Postgres__ConnectionString: "Host=postgres;Port=5432;Database=dhole_webhooks;Username=${POSTGRES_USER:?required};Password=${POSTGRES_PASSWORD:?required}"
+      Redis__ConnectionString: redis:6379
+      Redis__Streams__SourceService: DholeIntegrationsService
+      Redis__Streams__DefaultStreamName: dhole.integrations.events.v1
+    networks: [staging]
+networks:
+  staging:
+    external: true
+    name: dhole-staging
