@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Dhole.Integrations.Application/Dhole.Integrations.Application.csproj" />
+    <ProjectReference Include="../Dhole.Integrations.Infrastructure/Dhole.Integrations.Infrastructure.csproj" />
+    <ProjectReference Include="../Dhole.Integrations.Persistence/Dhole.Integrations.Persistence.csproj" />
+    <ProjectReference Include="../Dhole.Integrations.Contracts/Dhole.Integrations.Contracts.csproj" />
+    <ProjectReference Include="../Dhole.Integrations.Domain/Dhole.Integrations.Domain.csproj" />
+    <PackageReference Include="CustomCodeFramework.Api" Version="0.2.0" />
+    <PackageReference Include="CustomCodeFramework.Auth" Version="0.2.0" />
+    <PackageReference Include="CustomCodeFramework.Cqrs" Version="0.2.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.13" />
+  </ItemGroup>
+</Project>

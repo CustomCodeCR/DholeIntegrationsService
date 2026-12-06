@@ -1,0 +1,47 @@
+name: Dhole Integrations CI
+on:
+  push:
+    branches: ['feature/**', develop, master]
+  pull_request:
+    branches: [develop, master]
+permissions:
+  contents: read
+  packages: read
+jobs:
+  version:
+    name: Dhole semantic version gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: python3 scripts/verify_dhole_version.py
+        env:
+          DH_VERSION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+  build-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: webhook_ci
+          POSTGRES_PASSWORD: webhook_ci_fixture_only
+          POSTGRES_DB: webhook_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U webhook_ci -d webhook_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NuGetPackageSourceCredentials_github: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic
+      INTEGRATIONS_TEST_POSTGRES: Host=127.0.0.1;Database=webhook_ci;Username=webhook_ci;Password=webhook_ci_fixture_only
+      PGPASSWORD: webhook_ci_fixture_only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore DholeIntegrationsService.slnx
+      - run: dotnet build DholeIntegrationsService.slnx --configuration Release --no-restore
+      - run: dotnet run --project tests/Dhole.Integrations.UnitTests -c Release --no-build
+      - run: psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -v ON_ERROR_STOP=1 -f sql/001_initial.sql -f tests/receipt.sql
+      - run: dotnet run --project tests/Dhole.Integrations.IntegrationTests -c Release --no-build
