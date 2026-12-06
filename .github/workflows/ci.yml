@@ -82,7 +82,7 @@ jobs:
           docker run -d --name "$name-redis" --network "$name" redis:7-alpine redis-server --appendonly yes >/dev/null
           docker run -d --name "$name-api" --network "$name" --add-host host.docker.internal:host-gateway -p 127.0.0.1::8080 \
             -e Postgres__ConnectionString="Host=host.docker.internal;Database=webhook_ci;Username=webhook_ci;Password=webhook_ci_fixture_only" \
-            -e Webhooks__Enabled=false dhole/integrations-api:ci >/dev/null
+            -e Auth__Jwt__SecretKey=ci_fixture_webhook_staff_key_32_bytes_only -e Webhooks__Enabled=false dhole/integrations-api:ci >/dev/null
           docker run -d --name "$name-worker" --network "$name" --add-host host.docker.internal:host-gateway \
             -e Postgres__ConnectionString="Host=host.docker.internal;Database=webhook_ci;Username=webhook_ci;Password=webhook_ci_fixture_only" \
             -e Redis__ConnectionString="$name-redis:6379" -e Redis__Streams__SourceService=DholeIntegrationsService \
@@ -90,10 +90,11 @@ jobs:
           port="$(docker port "$name-api" 8080/tcp | head -1 | cut -d: -f2)"
           ready=false
           for i in $(seq 1 30); do
-            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.1.5" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 2 "http://127.0.0.1:$port/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
+            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.2.0" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 2 "http://127.0.0.1:$port/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
             sleep 2
           done
           test "$ready" = true
+          python3 tests/management_smoke.py "$port"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:$port/api/webhooks/maersk/booking-status")" = 404
           test "$(docker inspect -f '{{.State.Running}}' "$name-worker")" = true
           # The concurrent receipt integration test inserted an event. Verify it reaches Redis and is committed.

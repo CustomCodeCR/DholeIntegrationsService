@@ -13,6 +13,32 @@ builder.Services.AddApplication();
 builder.Services.AddPersistence(builder.Configuration);
 // Independent provider-token validation. Never authorize an employee JWT as a webhook client.
 var enabled = builder.Configuration.GetValue<bool>("Webhooks:Enabled");
+var staffKey = builder.Configuration["Auth:Jwt:SecretKey"];
+if (string.IsNullOrWhiteSpace(staffKey) || System.Text.Encoding.UTF8.GetByteCount(staffKey) < 32)
+    throw new InvalidOperationException("Employee JWT signing key required");
+var staffIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? "DholeAuthService";
+var staffAudience = builder.Configuration["Auth:Jwt:Audience"] ?? "DholeEcosystem";
+builder.Services.AddAuthentication().AddJwtBearer("WebhookStaff", options =>
+{
+    options.MapInboundClaims = false;
+    options.TokenValidationParameters = new TokenValidationParameters
+    {
+        ValidateIssuer = true, ValidIssuer = staffIssuer,
+        ValidateAudience = true, ValidAudience = staffAudience,
+        ValidateIssuerSigningKey = true, IssuerSigningKey = new SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(staffKey)),
+        ValidateLifetime = true, RequireExpirationTime = true, RequireSignedTokens = true,
+        ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.FromSeconds(30)
+    };
+});
+builder.Services.AddAuthorization(options => options.AddPolicy("WebhookStaffRead", policy =>
+{
+    policy.AddAuthenticationSchemes("WebhookStaff");
+    policy.RequireAuthenticatedUser();
+    policy.RequireAssertion(ctx => !ctx.User.HasClaim("token_use", "webhook_client") &&
+        ctx.User.Claims.Where(c => c.Type is "scope" or "scp" or "scopes")
+            .SelectMany(c => c.Value.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries))
+            .Contains("integrations.webhooks.read", StringComparer.Ordinal));
+}));
 if (enabled)
 {
     var issuer = builder.Configuration["Webhooks:Issuer"] ?? throw new InvalidOperationException("Webhook issuer required");
@@ -54,6 +80,7 @@ app.MapGet("/ready", async (NpgsqlDataSource db, CancellationToken ct) =>
     try { await using var cmd = db.CreateCommand("SELECT 1 FROM integrations.subscriptions LIMIT 1"); await cmd.ExecuteScalarAsync(ct); return Results.Ok(HealthResponse("Healthy")); }
     catch (NpgsqlException) { return Results.Json(HealthResponse("Unhealthy"), statusCode: StatusCodes.Status503ServiceUnavailable); }
 }).AllowAnonymous();
+app.MapWebhookManagementEndpoints(enabled, runtimeVersion);
 if (enabled) app.MapWebhookEndpoints();
 if (app.Environment.IsDevelopment()) app.UseCustomCodeSwagger();
 app.Run();
