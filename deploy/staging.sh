@@ -33,21 +33,24 @@ assert values.get('POSTGRES_PORT','5432')=='5432'
 assert values.get('DHOLE_NETWORK',target)==target
 assert values.get('REDIS_CONNECTION_STRING','redis:6379')=='redis:6379'
 network=json.loads(docker('network','inspect',target))[0]
+def names(data):
+    endpoint=data['NetworkSettings']['Networks'].get(target,{})
+    return set(endpoint.get('Aliases') or []) | set(endpoint.get('DNSNames') or []) | {data.get('Name','').lstrip('/')}
 for service,mount in [('postgres','/var/lib/postgresql/data'),('redis','/data')]:
     ids=(docker('ps','-q','--filter','label=com.docker.compose.project=dhole-staging-infra','--filter','label=com.docker.compose.service='+service) if target=='dhole-staging' else docker('ps','-q','--filter','name=^/'+service+'$')).splitlines()
     assert len(ids)==1, 'Missing isolated staging '+service
     data=json.loads(docker('inspect',ids[0]))[0]
     nets=data['NetworkSettings']['Networks']
-    assert target in nets and ('dhole' if target=='dhole-staging' else 'dhole-staging') not in nets
-    assert service in (nets[target].get('Aliases') or [])
+    assert target in nets and ('dhole' if target=='dhole-staging' else 'dhole-staging') not in nets, 'Dependency network isolation failed: '+service
+    assert service in names(data), 'Expected container DNS identity missing: '+service
     vols=[x for x in data['Mounts'] if x['Destination']==mount]
-    assert len(vols)==1 and vols[0]['Type'] in ('volume','bind')
+    assert len(vols)==1 and vols[0]['Type'] in ('volume','bind'), 'Expected persistent dependency mount missing: '+service
     if target=='dhole-staging': assert vols[0]['Type']=='volume' and vols[0]['Name']=='dhole-staging-infra_dhole-staging-'+service
     else: assert 'staging' not in (vols[0].get('Name','')+' '+vols[0].get('Source','')).lower()
     for cid in (network.get('Containers') or {}):
         if cid==data['Id']: continue
         other=json.loads(docker('inspect',cid))[0]
-        assert service not in (other['NetworkSettings']['Networks'].get(target,{}).get('Aliases') or [])
+        assert service not in names(other), 'Duplicate dependency DNS identity: '+service
 print('PASS: environment isolation and canonical database name')
 PY
 if [[ "$network" == dhole-staging ]]; then
@@ -80,7 +83,7 @@ test -n "$api" && test -n "$worker"
 ready=false
 for i in $(seq 1 30); do
   addr="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" "$api")"
-  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.1.4" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
+  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.1.5" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
   sleep 2
 done
 test "$ready" = true
@@ -92,5 +95,5 @@ for pair in "integrations-api:$api" "integrations-workers:$worker"; do
   test "$(docker inspect -f '{{.Image}}' "$cid")" = "$(docker image inspect -f '{{.Id}}' "dhole/$name:$DHOLE_IMAGE_TAG")"
 done
 # Verify the actual Gateway monitoring contract, not just the container.
-curl -fsS --retry 3 --max-time 10 "$origin/api/health/integrations" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.1.4" and d["webhookIngressEnabled"] is False'
+curl -fsS --retry 3 --max-time 10 "$origin/api/health/integrations" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.1.5" and d["webhookIngressEnabled"] is False'
 echo 'PASS: exact environment API and worker running, canonical schema ready, Gateway health JSON verified, ingress disabled.'
