@@ -1,3 +1,7 @@
+## [0.1.3] - 2026-12-06
+
+- PATCH: report actual assembly version and explicit health status on readiness and liveness; preserve PostgreSQL readiness and disabled webhook ingress. Verify the structured readiness contract in CI and staging through Gateway.
+
 ## [0.1.2] - 2026-12-06
 
 - PATCH: isolated staging deployment for disabled-ingress foundation, canonical database name and exact image/runtime validation. No production activation.

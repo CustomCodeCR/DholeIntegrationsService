@@ -46,11 +46,13 @@ var app = builder.Build();
 app.UseCustomCodeApi();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapGet("/health", () => Results.Ok(new { service="DholeIntegrationsService", status="Healthy", webhookIngressEnabled=enabled })).AllowAnonymous();
+var runtimeVersion = typeof(Program).Assembly.GetName().Version!.ToString(3);
+object HealthResponse(string status) => new { service = "DholeIntegrationsService", status, version = runtimeVersion, webhookIngressEnabled = enabled };
+app.MapGet("/health", () => Results.Ok(HealthResponse("Healthy"))).AllowAnonymous();
 app.MapGet("/ready", async (NpgsqlDataSource db, CancellationToken ct) =>
 {
-    try { await using var cmd = db.CreateCommand("SELECT 1 FROM integrations.subscriptions LIMIT 1"); await cmd.ExecuteScalarAsync(ct); return Results.Ok(); }
-    catch (NpgsqlException) { return Results.StatusCode(503); }
+    try { await using var cmd = db.CreateCommand("SELECT 1 FROM integrations.subscriptions LIMIT 1"); await cmd.ExecuteScalarAsync(ct); return Results.Ok(HealthResponse("Healthy")); }
+    catch (NpgsqlException) { return Results.Json(HealthResponse("Unhealthy"), statusCode: StatusCodes.Status503ServiceUnavailable); }
 }).AllowAnonymous();
 if (enabled) app.MapWebhookEndpoints();
 if (app.Environment.IsDevelopment()) app.UseCustomCodeSwagger();
