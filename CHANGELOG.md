@@ -1,3 +1,7 @@
+## [0.1.5] - 2026-12-06
+
+- PATCH: recognize standalone Docker container names and DNSNames alongside Compose aliases; retain unique dependency identity, persistence and network isolation guards.
+
 ## [0.1.4] - 2026-12-06
 
 - PATCH: deploy the exact CI-verified API and worker to the target environment, provision only dhole_webhooks and verify Gateway readiness. Production ingress remains disabled; no synthetic fixtures run in production.
