@@ -63,7 +63,7 @@ test -n "$api" && test -n "$worker"
 ready=false
 for i in $(seq 1 30); do
   addr="$(docker inspect -f '{{(index .NetworkSettings.Networks "dhole-staging").IPAddress}}' "$api")"
-  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" >/dev/null && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
+  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.1.3" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
   sleep 2
 done
 test "$ready" = true
@@ -74,4 +74,6 @@ for pair in "integrations-api:$api" "integrations-workers:$worker"; do
   name="${pair%%:*}"; cid="${pair#*:}"
   test "$(docker inspect -f '{{.Image}}' "$cid")" = "$(docker image inspect -f '{{.Id}}' "dhole/$name:$DHOLE_IMAGE_TAG")"
 done
-echo 'PASS: exact staging API and worker running, canonical schema ready, ingress disabled.'
+# Verify the actual Gateway monitoring contract, not just the container.
+curl -fsS --retry 3 --max-time 10 https://dhole-api.customcodecr.com/api/health/integrations | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.1.3" and d["webhookIngressEnabled"] is False'
+echo 'PASS: exact staging API and worker running, canonical schema ready, Gateway health JSON verified, ingress disabled.'
