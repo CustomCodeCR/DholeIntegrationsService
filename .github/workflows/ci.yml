@@ -103,3 +103,38 @@ jobs:
             sleep 2
           done
           test "$published" = true
+      - name: Export exact staging images
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        run: |
+          set -euo pipefail
+          mkdir -p image-bundle
+          tag="staging-${GITHUB_SHA:0:12}"
+          docker tag dhole/integrations-api:ci "dhole/integrations-api:$tag"
+          docker tag dhole/integrations-workers:ci "dhole/integrations-workers:$tag"
+          docker save "dhole/integrations-api:$tag" "dhole/integrations-workers:$tag" | gzip -1 > image-bundle/images.tar.gz
+          (cd image-bundle && sha256sum images.tar.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        with:
+          name: integrations-staging-${{ github.sha }}
+          path: image-bundle/
+          compression-level: 0
+          retention-days: 3
+  staging-runtime:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: [version, postgres-schema, build-test]
+    runs-on: dhole-staging
+    timeout-minutes: 12
+    concurrency:
+      group: dhole-integrations-staging
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: integrations-staging-${{ github.sha }}
+          path: image-bundle
+      - name: Deploy only isolated disabled-ingress staging foundation
+        run: bash deploy/staging.sh
