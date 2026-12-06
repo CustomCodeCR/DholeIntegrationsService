@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeIntegrationsService",
-  "version": "0.1.4",
-  "ecosystemVersion": "3.2.3",
-  "releaseId": "DH-20261206-INTEGRATIONS-RUNTIME-323",
+  "version": "0.1.5",
+  "ecosystemVersion": "3.2.4",
+  "releaseId": "DH-20261206-INTEGRATIONS-DNS-324",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261206-INTEGRATIONS-RUNTIME-323"
+  "businessReleaseId": "DH-20261206-INTEGRATIONS-DNS-324"
 }
