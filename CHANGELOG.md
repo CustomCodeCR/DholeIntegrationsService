@@ -1,3 +1,7 @@
+## [0.2.0] - 2026-12-06
+
+- Add staff JWT protected webhook console metadata endpoints with server pagination and outbox processing state. No payload exposure or public ingress activation.
+
 ## [0.1.5] - 2026-12-06
 
 - PATCH: recognize standalone Docker container names and DNSNames alongside Compose aliases; retain unique dependency identity, persistence and network isolation guards.
