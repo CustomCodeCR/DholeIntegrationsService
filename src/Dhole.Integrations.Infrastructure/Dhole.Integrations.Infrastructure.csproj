@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Dhole.Integrations.Application/Dhole.Integrations.Application.csproj" />
+    <ProjectReference Include="../Dhole.Integrations.Contracts/Dhole.Integrations.Contracts.csproj" />
+    <ProjectReference Include="../Dhole.Integrations.Domain/Dhole.Integrations.Domain.csproj" />
+    <PackageReference Include="CustomCodeFramework.Auth" Version="0.2.0" />
+    <PackageReference Include="CustomCodeFramework.Redis" Version="0.2.0" />
+    <PackageReference Include="CustomCodeFramework.Redis.Streams" Version="0.2.0" />
+  </ItemGroup>
+</Project>

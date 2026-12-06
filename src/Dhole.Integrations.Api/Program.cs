@@ -1,0 +1,58 @@
+using CustomCodeFramework.Api.DependencyInjection;
+using CustomCodeFramework.Api.Swagger;
+using Dhole.Integrations.Api.Endpoints;
+using Dhole.Integrations.Application.DependencyInjection;
+using Dhole.Integrations.Persistence.DependencyInjection;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using Npgsql;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddCustomCodeApiWithSwagger(title: "Dhole Integrations Service", version: "v1");
+builder.Services.AddApplication();
+builder.Services.AddPersistence(builder.Configuration);
+// Independent provider-token validation. Never authorize an employee JWT as a webhook client.
+var enabled = builder.Configuration.GetValue<bool>("Webhooks:Enabled");
+if (enabled)
+{
+    var issuer = builder.Configuration["Webhooks:Issuer"] ?? throw new InvalidOperationException("Webhook issuer required");
+    var audience = builder.Configuration["Webhooks:Audience"] ?? throw new InvalidOperationException("Webhook audience required");
+    var key = Convert.FromBase64String(builder.Configuration["Webhooks:SigningKeyBase64"] ?? throw new InvalidOperationException("Webhook signing key required"));
+    if (key.Length < 32) throw new InvalidOperationException("Webhook signing key too short");
+    builder.Services.AddAuthentication().AddJwtBearer("WebhookClient", options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true, ValidIssuer = issuer,
+            ValidateAudience = true, ValidAudience = audience,
+            ValidateIssuerSigningKey = true, IssuerSigningKey = new SymmetricSecurityKey(key),
+            ValidateLifetime = true, RequireExpirationTime = true, RequireSignedTokens = true,
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.FromSeconds(30)
+        };
+    });
+}
+else builder.Services.AddAuthentication();
+builder.Services.AddAuthorization(options => options.AddPolicy("WebhookClient", policy =>
+{
+    if (enabled) policy.AddAuthenticationSchemes("WebhookClient");
+    policy.RequireAuthenticatedUser();
+    policy.RequireAssertion(ctx => enabled &&
+        ctx.User.FindAll("scope").SelectMany(c=>c.Value.Split(' ',StringSplitOptions.RemoveEmptyEntries))
+            .Contains("integrations.webhooks.deliver",StringComparer.Ordinal) &&
+        ctx.User.HasClaim("token_use","webhook_client"));
+}));
+var app = builder.Build();
+app.UseCustomCodeApi();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapGet("/health", () => Results.Ok(new { service="DholeIntegrationsService", status="Healthy", webhookIngressEnabled=enabled })).AllowAnonymous();
+app.MapGet("/ready", async (NpgsqlDataSource db, CancellationToken ct) =>
+{
+    try { await using var cmd = db.CreateCommand("SELECT 1 FROM integrations.subscriptions LIMIT 1"); await cmd.ExecuteScalarAsync(ct); return Results.Ok(); }
+    catch (NpgsqlException) { return Results.StatusCode(503); }
+}).AllowAnonymous();
+if (enabled) app.MapWebhookEndpoints();
+if (app.Environment.IsDevelopment()) app.UseCustomCodeSwagger();
+app.Run();
+public partial class Program { }
