@@ -18,6 +18,24 @@ jobs:
       - run: python3 scripts/verify_dhole_version.py
         env:
           DH_VERSION_BASE: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
+  postgres-schema:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: webhook_ci
+          POSTGRES_PASSWORD: webhook_ci_fixture_only
+          POSTGRES_DB: webhook_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U webhook_ci -d webhook_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PGPASSWORD: webhook_ci_fixture_only
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -v ON_ERROR_STOP=1 -f sql/001_initial.sql -f tests/receipt.sql
   build-test:
     runs-on: ubuntu-latest
     services:

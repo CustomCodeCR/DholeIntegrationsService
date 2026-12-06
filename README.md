@@ -14,3 +14,6 @@ Official Maersk schema/authentication/acknowledgment and connectivity test; OAut
 
 ## Branch policy
 develop = staging, master = production. Intermediate branch development only. No production deployment without explicit approval.
+
+## GitHub Packages prerequisite
+The initial CI version check passed but NuGet restore returned HTTP 403 for CustomCodeFramework packages. Grant this repository read access under each CustomCodeFramework package's Settings > Manage Actions access (or inherit the existing organization package access policy). The workflow intentionally uses repository GITHUB_TOKEN with packages: read, never a hardcoded PAT. Do not bypass package access or switch to unrelated dependencies. Configure required checks on develop/master: Dhole semantic version gate, postgres-schema, build-test. The connector cannot change package access or branch protection. The isolated postgres-schema job runs independently of package restore.
