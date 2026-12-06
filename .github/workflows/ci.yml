@@ -63,3 +63,10 @@ jobs:
       - run: dotnet run --project tests/Dhole.Integrations.UnitTests -c Release --no-build
       - run: psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -v ON_ERROR_STOP=1 -f sql/001_initial.sql -f tests/receipt.sql
       - run: dotnet run --project tests/Dhole.Integrations.IntegrationTests -c Release --no-build
+      - name: Build API and worker Docker images (no publish)
+        env:
+          NUGET_CREDENTIALS: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic
+          DOCKER_BUILDKIT: '1'
+        run: |
+          docker build --secret id=nuget_credentials,env=NUGET_CREDENTIALS --target api -t dhole/integrations-api:ci .
+          docker build --secret id=nuget_credentials,env=NUGET_CREDENTIALS --target workers -t dhole/integrations-workers:ci .
