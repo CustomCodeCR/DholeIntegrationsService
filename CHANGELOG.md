@@ -1,3 +1,7 @@
+## [0.3.0] - 2026-12-06
+
+- Add staff-scoped creation and editing of disabled OAuth subscription drafts, with immutable receipt history and validation. Public ingress and credential issuance remain disabled pending coordinated release.
+
 ## [0.2.0] - 2026-12-06
 
 - Add staff JWT protected webhook console metadata endpoints with server pagination and outbox processing state. No payload exposure or public ingress activation.

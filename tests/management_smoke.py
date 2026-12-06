@@ -8,8 +8,10 @@ def token(scope, use=None):
     if use: claims["token_use"]=use
     raw=enc({"alg":"HS256","typ":"JWT"})+"."+enc(claims)
     return raw+"."+base64.urlsafe_b64encode(hmac.new(key,raw.encode(),hashlib.sha256).digest()).rstrip(b"=").decode()
-def request(path, bearer=None):
-    req=Request("http://127.0.0.1:"+sys.argv[1]+"/api/integrations/webhooks/"+path,headers={"Authorization":"Bearer "+bearer} if bearer else {})
+def request(path, bearer=None, method="GET", body=None):
+    headers={"Authorization":"Bearer "+bearer} if bearer else {}
+    if body is not None: headers["Content-Type"]="application/json"
+    req=Request("http://127.0.0.1:"+sys.argv[1]+"/api/integrations/webhooks/"+path,headers=headers,method=method,data=json.dumps(body).encode() if body is not None else None)
     try:
         with urlopen(req,timeout=5) as res: return res.status,json.load(res)
     except HTTPError as exc: return exc.code,None
@@ -19,9 +21,29 @@ for path in ("status","subscriptions","receipts"):
     assert request(path,token("integrations.webhooks.read","webhook_client"))[0]==403
     code,data=request(path,token("integrations.webhooks.read"))
     assert code==200
-    if path=="status": assert data["ingressEnabled"] is False and data["version"]=="0.2.0"
+    if path=="status": assert data["ingressEnabled"] is False and data["version"]=="0.3.0"
     else: assert isinstance(data["items"],list) and isinstance(data["total"],int)
 code,data=request("receipts?page=1&pageSize=1",token("integrations.webhooks.read"))
 assert code==200 and data["pageSize"]==1 and len(data["items"])<=1
 assert all("rawPayload" not in item and "payloadSha256" not in item for item in data["items"])
 print("PASS employee authorization, paginated metadata, disabled public ingress")
+
+draft={"provider":"ci-carrier","product":"tracking","authMethod":"oauth2"}
+read=token("integrations.webhooks.read")
+manage=token("integrations.webhooks.read integrations.webhooks.manage")
+assert request("subscriptions",None,"POST",draft)[0]==401
+assert request("subscriptions",read,"POST",draft)[0]==403
+assert request("subscriptions",token("integrations.webhooks.manage"),"POST",draft)[0]==403
+assert request("subscriptions",token("integrations.webhooks.read integrations.webhooks.manage","webhook_client"),"POST",draft)[0]==403
+assert request("subscriptions",manage,"POST",dict(draft,authMethod="hmac"))[0]==400
+assert request("subscriptions",manage,"POST",dict(draft,provider="../invalid"))[0]==400
+code,created=request("subscriptions",manage,"POST",dict(draft,enabled=True))
+assert code==201 and created["enabled"] is False
+path="subscriptions/"+created["id"]
+assert request(path,read,"PUT",draft)[0]==403
+code,edited=request(path,manage,"PUT",dict(draft,product="booking"))
+assert code==200 and edited["product"]=="booking" and edited["enabled"] is False
+assert request("subscriptions/00000000-0000-4000-8000-000000000000",manage,"PUT",draft)[0]==404
+code,page=request("subscriptions?page=1&pageSize=100",read)
+assert code==200 and any(x["id"]==created["id"] and x["product"]=="booking" and not x["enabled"] for x in page["items"])
+print("PASS scoped draft creation, edit, validation and disabled state")

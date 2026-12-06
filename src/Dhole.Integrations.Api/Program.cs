@@ -39,6 +39,15 @@ builder.Services.AddAuthorization(options => options.AddPolicy("WebhookStaffRead
             .SelectMany(c => c.Value.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries))
             .Contains("integrations.webhooks.read", StringComparer.Ordinal));
 }));
+builder.Services.AddAuthorization(options => options.AddPolicy("WebhookStaffManage", policy =>
+{
+    policy.AddAuthenticationSchemes("WebhookStaff");
+    policy.RequireAuthenticatedUser();
+    policy.RequireAssertion(ctx => !ctx.User.HasClaim("token_use", "webhook_client") &&
+        ctx.User.Claims.Where(c => c.Type is "scope" or "scp" or "scopes")
+            .SelectMany(c => c.Value.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries))
+            .Contains("integrations.webhooks.manage", StringComparer.Ordinal));
+}));
 if (enabled)
 {
     var issuer = builder.Configuration["Webhooks:Issuer"] ?? throw new InvalidOperationException("Webhook issuer required");
