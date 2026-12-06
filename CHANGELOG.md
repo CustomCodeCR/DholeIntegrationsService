@@ -1,3 +1,7 @@
+## [0.1.1] - 2026-12-06
+
+- PATCH: synchronize assembly version after Docker candidate changes; add isolated container runtime, disabled ingress and Redis publication verification. No production or staging deployment.
+
 ## [0.1.0] - 2026-12-05
 
 - Initial layered .NET 10 service; CQRS receipt, PostgreSQL transactional receipt/outbox/inbox, disabled-by-default OAuth ingress, Redis Streams worker and CI. Maersk contract, Auth issuance, Gateway, SignalR, administration and Operations integration pending. No deployment.

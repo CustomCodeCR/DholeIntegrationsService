@@ -70,3 +70,36 @@ jobs:
         run: |
           docker build --secret id=nuget_credentials,env=NUGET_CREDENTIALS --target api -t dhole/integrations-api:ci .
           docker build --secret id=nuget_credentials,env=NUGET_CREDENTIALS --target workers -t dhole/integrations-workers:ci .
+      - name: Verify API and worker runtime in isolated CI (ingress disabled)
+        run: |
+          set -euo pipefail
+          name="integrations-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          cleanup() { docker rm -f "$name-api" "$name-worker" "$name-redis" >/dev/null 2>&1 || true; docker network rm "$name" >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          docker network create "$name" >/dev/null
+          docker run -d --name "$name-redis" --network "$name" redis:7-alpine redis-server --appendonly yes >/dev/null
+          docker run -d --name "$name-api" --network "$name" --add-host host.docker.internal:host-gateway -p 127.0.0.1::8080 \
+            -e Postgres__ConnectionString="Host=host.docker.internal;Database=webhook_ci;Username=webhook_ci;Password=webhook_ci_fixture_only" \
+            -e Webhooks__Enabled=false dhole/integrations-api:ci >/dev/null
+          docker run -d --name "$name-worker" --network "$name" --add-host host.docker.internal:host-gateway \
+            -e Postgres__ConnectionString="Host=host.docker.internal;Database=webhook_ci;Username=webhook_ci;Password=webhook_ci_fixture_only" \
+            -e Redis__ConnectionString="$name-redis:6379" -e Redis__Streams__SourceService=DholeIntegrationsService \
+            -e Redis__Streams__DefaultStreamName=dhole.integrations.events.v1 dhole/integrations-workers:ci >/dev/null
+          port="$(docker port "$name-api" 8080/tcp | head -1 | cut -d: -f2)"
+          ready=false
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" >/dev/null && curl -fsS --max-time 2 "http://127.0.0.1:$port/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
+            sleep 2
+          done
+          test "$ready" = true
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:$port/api/webhooks/maersk/booking-status")" = 404
+          test "$(docker inspect -f '{{.State.Running}}' "$name-worker")" = true
+          # The concurrent receipt integration test inserted an event. Verify it reaches Redis and is committed.
+          published=false
+          for i in $(seq 1 30); do
+            count="$(docker exec "$name-redis" redis-cli XLEN dhole.integrations.events.v1)"
+            pending="$(psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -Atc 'SELECT count(*) FROM integrations.outbox WHERE processed_at IS NULL')"
+            if [[ "$count" -ge 1 && "$pending" = 0 ]]; then published=true; break; fi
+            sleep 2
+          done
+          test "$published" = true
