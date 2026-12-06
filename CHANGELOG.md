@@ -1,3 +1,7 @@
+## [0.1.4] - 2026-12-06
+
+- PATCH: deploy the exact CI-verified API and worker to the target environment, provision only dhole_webhooks and verify Gateway readiness. Production ingress remains disabled; no synthetic fixtures run in production.
+
 ## [0.1.3] - 2026-12-06
 
 - PATCH: report actual assembly version and explicit health status on readiness and liveness; preserve PostgreSQL readiness and disabled webhook ingress. Verify the structured readiness contract in CI and staging through Gateway.
