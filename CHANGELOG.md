@@ -1,3 +1,12 @@
+## [0.5.1] - 2026-12-07
+
+- Enable OAuth ingress only in the develop staging deployment, preserve production disabled, and verify public token exchange, scoped delivery, duplicate protection and Redis publication using a disposable synthetic subscription.
+
+# Changelog
+
+## [0.5.0] - 2026-12-07
+- Candidate: inbound OAuth client credentials, hashed secrets and access tokens, scoped delivery, rotation and revocation. Existing deployment remains disabled pending coordinated validation.
+
 ## [0.4.0] - 2026-12-07 (candidate)
 
 - Generalize encrypted credential store and staff API to validated provider slugs, preserving Hapag-Lloyd compatibility. Maersk Consumer Key/Secret and optional encrypted customer codes; unregistered providers can store credentials but cannot initiate outbound calls. One active pair per provider/environment.

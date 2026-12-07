@@ -95,7 +95,7 @@ jobs:
           port="$(docker port "$name-api" 8080/tcp | head -1 | cut -d: -f2)"
           ready=false
           for i in $(seq 1 30); do
-            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.4.0" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 2 "http://127.0.0.1:$port/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
+            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.5.1" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 2 "http://127.0.0.1:$port/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
             sleep 2
           done
           test "$ready" = true
@@ -104,6 +104,19 @@ jobs:
           test "$(psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -Atc "SELECT count(*) FROM integrations.carrier_credential_audit WHERE provider='hapag-lloyd'")" = 2
           test "$(psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -Atc "SELECT count(*) FROM integrations.carrier_credentials WHERE provider='hapag-lloyd' AND revision=2 AND position(convert_to('fixture-carrier','UTF8') in encrypted_credentials)=0 AND position(convert_to('fixture-rotated','UTF8') in encrypted_credentials)=0")" = 1
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:$port/api/webhooks/maersk/booking-status")" = 404
+          docker rm -f "$name-api" >/dev/null
+          docker run -d --name "$name-api" -v "$keydir:/run/dhole-carrier-keys:ro" --network "$name" --add-host host.docker.internal:host-gateway -p 127.0.0.1::8080 \
+            -e Postgres__ConnectionString="Host=host.docker.internal;Database=webhook_ci;Username=webhook_ci;Password=webhook_ci_fixture_only" \
+            -e Auth__Jwt__SecretKey=ci_fixture_webhook_staff_key_32_bytes_only -e Webhooks__Enabled=true dhole/integrations-api:ci >/dev/null
+          port="$(docker port "$name-api" 8080/tcp | cut -d: -f2)"
+          ready=false
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is True'; then ready=true; break; fi
+            sleep 1
+          done
+          test "$ready" = true
+          python3 tests/oauth_smoke.py "$port"
+          test "$(psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -Atc "SELECT count(*) FROM integrations.webhook_receipts r JOIN integrations.subscriptions s ON s.id=r.subscription_id WHERE s.provider='maersk-ci'")" = 1
           test "$(docker inspect -f '{{.State.Running}}' "$name-worker")" = true
           # The concurrent receipt integration test inserted an event. Verify it reaches Redis and is committed.
           published=false
@@ -147,7 +160,7 @@ jobs:
         with:
           name: integrations-runtime-${{ github.sha }}
           path: image-bundle
-      - name: Deploy only isolated disabled-ingress staging foundation
+      - name: Deploy isolated staging OAuth ingress and verify public delivery
         run: bash deploy/staging.sh
   production-runtime:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'

@@ -3,12 +3,12 @@ set -euo pipefail
 umask 077
 [[ "$GITHUB_REPOSITORY" == CustomCodeCR/DholeIntegrationsService ]]
 case "$GITHUB_REF" in
-  refs/heads/develop) env_file=/opt/dhole/.env.staging; network=dhole-staging; project=dhole-staging-integrations; origin=https://dhole-api.customcodecr.com; environment=Staging ;;
-  refs/heads/master) env_file=/opt/dhole/.env; network=dhole; project=dhole-integrations; origin=https://api.logisticacastrofallas.com; environment=Production ;;
+  refs/heads/develop) env_file=/opt/dhole/.env.staging; network=dhole-staging; project=dhole-staging-integrations; origin=https://dhole-api.customcodecr.com; environment=Staging; ingress=true ;;
+  refs/heads/master) env_file=/opt/dhole/.env; network=dhole; project=dhole-integrations; origin=https://api.logisticacastrofallas.com; environment=Production; ingress=false ;;
   *) exit 2 ;;
 esac
 test -r "$env_file"
-export DHOLE_INTEGRATIONS_NETWORK="$network" DHOLE_INTEGRATIONS_ENVIRONMENT="$environment"
+export DHOLE_INTEGRATIONS_NETWORK="$network" DHOLE_INTEGRATIONS_ENVIRONMENT="$environment" DHOLE_WEBHOOK_INGRESS_ENABLED="$ingress"
 # Hold exclusive infrastructure lease for the bounded, synchronous operation.
 mkdir -p "$HOME/.local/state/dhole-deploy-locks"
 exec 9>"$HOME/.local/state/dhole-deploy-locks/host-infrastructure.lock"
@@ -27,7 +27,12 @@ for line in Path(source).read_text().splitlines():
         assert key not in values, 'Duplicate staging setting'
         values[key]=val.strip().strip('"').strip("'")
 assert values.get('INTEGRATIONS_DB')=='dhole_webhooks'
-assert values.get('INTEGRATIONS_WEBHOOKS_ENABLED','').lower()=='false'
+# Staging ingress is selected by the authenticated branch deployment, not by
+# provider secrets in .env. Preserve the production fail-closed guard.
+if target=='dhole':
+    assert values.get('INTEGRATIONS_WEBHOOKS_ENABLED','').lower()=='false'
+else:
+    assert values.get('INTEGRATIONS_WEBHOOKS_ENABLED','false').lower() in ('false','true')
 assert values.get('POSTGRES_HOST','postgres')=='postgres'
 assert values.get('POSTGRES_PORT','5432')=='5432'
 assert values.get('DHOLE_NETWORK',target)==target
@@ -121,11 +126,16 @@ test -n "$api" && test -n "$worker"
 ready=false
 for i in $(seq 1 30); do
   addr="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" "$api")"
-  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.4.0" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
+  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.5.1" and d["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress" && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress"; then ready=true; break; fi
   sleep 2
 done
 test "$ready" = true
-test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "http://$addr:8080/api/webhooks/maersk/booking-status")" = 404
+if [[ "$ingress" == true ]]; then
+  test "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "http://$addr:8080/api/webhooks/maersk/booking-status")" = 401
+  test "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'grant_type=client_credentials&client_id=00000000-0000-4000-8000-000000000000&client_secret=invalid' "http://$addr:8080/api/webhooks/oauth/token")" = 401
+else
+  test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "http://$addr:8080/api/webhooks/maersk/booking-status")" = 404
+fi
 test "$(docker inspect -f '{{.State.Running}}' "$worker")" = true
 test "$(docker inspect -f '{{.RestartCount}}' "$worker")" = 0
 for pair in "integrations-api:$api" "integrations-workers:$worker"; do
@@ -133,5 +143,11 @@ for pair in "integrations-api:$api" "integrations-workers:$worker"; do
   test "$(docker inspect -f '{{.Image}}' "$cid")" = "$(docker image inspect -f '{{.Id}}' "dhole/$name:$DHOLE_IMAGE_TAG")"
 done
 # Verify the actual Gateway monitoring contract, not just the container.
-curl -fsS --retry 3 --max-time 10 "$origin/api/health/integrations" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.4.0" and d["webhookIngressEnabled"] is False'
-echo 'PASS: exact environment API and worker running, canonical schema ready, Gateway health JSON verified, ingress disabled.'
+curl -fsS --retry 3 --max-time 10 "$origin/api/health/integrations" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.5.1" and d["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress"
+if [[ "$ingress" == true ]]; then
+  # Fail unless the public Gateway actually routes both endpoints to the isolated service.
+  test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$origin/api/webhooks/maersk/booking-status")" = 401
+  test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'grant_type=client_credentials&client_id=00000000-0000-4000-8000-000000000000&client_secret=invalid' "$origin/api/webhooks/oauth/token")" = 401
+  python3 tests/staging_oauth_smoke.py "$pg" "$origin"
+fi
+echo "PASS: isolated API and worker, canonical schema, Gateway readiness and ingress=$ingress."

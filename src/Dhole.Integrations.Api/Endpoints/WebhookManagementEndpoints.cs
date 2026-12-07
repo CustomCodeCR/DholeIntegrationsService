@@ -8,6 +8,7 @@ public static class WebhookManagementEndpoints
     public static void MapWebhookManagementEndpoints(this WebApplication app, bool ingressEnabled, string version)
     {
         var group = app.MapGroup("/api/integrations/webhooks").RequireAuthorization("WebhookStaffRead");
+        group.MapWebhookOAuthManagement(ingressEnabled);
         group.MapGet("/status", () => Results.Ok(new { ingressEnabled, version }));
         group.MapGet("/subscriptions", async (NpgsqlDataSource db, int? page, int? pageSize, CancellationToken ct) =>
         {
@@ -17,15 +18,16 @@ public static class WebhookManagementEndpoints
             await using var count = new NpgsqlCommand("SELECT count(*) FROM integrations.subscriptions", conn, tx);
             var total = (long)(await count.ExecuteScalarAsync(ct))!;
             await using var cmd = new NpgsqlCommand("""
-                SELECT id, provider, product, auth_method, enabled, created_at
-                FROM integrations.subscriptions ORDER BY created_at DESC, id DESC LIMIT @size OFFSET @offset
+                SELECT s.id, s.provider, s.product, s.auth_method, s.enabled, s.created_at,
+                    EXISTS(SELECT 1 FROM integrations.webhook_oauth_credentials c WHERE c.subscription_id=s.id)
+                FROM integrations.subscriptions s ORDER BY s.created_at DESC, s.id DESC LIMIT @size OFFSET @offset
                 """, conn, tx);
             cmd.Parameters.AddWithValue("size", size); cmd.Parameters.AddWithValue("offset", offset);
             var items = new List<object>();
             await using (var reader = await cmd.ExecuteReaderAsync(ct))
                 while (await reader.ReadAsync(ct))
                     items.Add(new { id = reader.GetGuid(0), provider = reader.GetString(1), product = reader.GetString(2),
-                        authMethod = reader.GetString(3), enabled = reader.GetBoolean(4), createdAt = reader.GetDateTime(5) });
+                        authMethod = reader.GetString(3), enabled = reader.GetBoolean(4), createdAt = reader.GetDateTime(5), credentialsConfigured = reader.GetBoolean(6) });
             await tx.CommitAsync(ct);
             return Results.Ok(new { items, total, page = number, pageSize = size });
         });
@@ -105,6 +107,7 @@ public static class WebhookManagementEndpoints
             UPDATE integrations.subscriptions s SET provider = @provider, product = @product
             WHERE s.id = @id AND NOT s.enabled
               AND NOT EXISTS (SELECT 1 FROM integrations.webhook_receipts r WHERE r.subscription_id = s.id)
+              AND NOT EXISTS (SELECT 1 FROM integrations.webhook_oauth_credentials c WHERE c.subscription_id = s.id)
             """, conn, tx);
         cmd.Parameters.AddWithValue("id", id);
         cmd.Parameters.AddWithValue("provider", input.Provider!);
