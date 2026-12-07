@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 umask 077
+version="$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')"
 [[ "$GITHUB_REPOSITORY" == CustomCodeCR/DholeIntegrationsService ]]
 case "$GITHUB_REF" in
   refs/heads/develop) env_file=/opt/dhole/.env.staging; network=dhole-staging; project=dhole-staging-integrations; origin=https://dhole-api.customcodecr.com; environment=Staging; ingress=true ;;
@@ -126,7 +127,7 @@ test -n "$api" && test -n "$worker"
 ready=false
 for i in $(seq 1 30); do
   addr="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" "$api")"
-  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.5.1" and d["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress" && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress"; then ready=true; break; fi
+  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]==sys.argv[2] and d["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress" "$version" && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress"; then ready=true; break; fi
   sleep 2
 done
 test "$ready" = true
@@ -143,7 +144,7 @@ for pair in "integrations-api:$api" "integrations-workers:$worker"; do
   test "$(docker inspect -f '{{.Image}}' "$cid")" = "$(docker image inspect -f '{{.Id}}' "dhole/$name:$DHOLE_IMAGE_TAG")"
 done
 # Verify the actual Gateway monitoring contract, not just the container.
-curl -fsS --retry 3 --max-time 10 "$origin/api/health/integrations" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.5.1" and d["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress"
+curl -fsS --retry 3 --max-time 10 "$origin/api/health/integrations" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]==sys.argv[2] and d["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress" "$version"
 if [[ "$ingress" == true ]]; then
   # Fail unless the public Gateway actually routes both endpoints to the isolated service.
   test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$origin/api/webhooks/maersk/booking-status")" = 401
