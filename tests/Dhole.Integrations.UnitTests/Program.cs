@@ -1,3 +1,4 @@
+using Dhole.Integrations.Infrastructure.Carriers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -33,6 +34,23 @@ Check(HmacVerifier.VerifySha256(secret, body, signature), "valid signature");
 signature[0] ^= 1;
 Check(!HmacVerifier.VerifySha256(secret, body, signature), "invalid signature");
 Check(!HmacVerifier.VerifySha256(secret, body, signature.AsSpan(0, 31)), "short signature");
+using (var tracking = HapagLloydTrackingRequest.Create(TrackingReferenceKind.Booking, "BK&x=1", "fixture-id", "fixture-secret", "a+b"))
+{
+    Check(tracking.Method == HttpMethod.Get && tracking.RequestUri!.Host == "api.hlag.com", "fixed carrier host");
+    Check(tracking.RequestUri!.AbsolutePath == "/hlag/external/v2/events", "candidate events endpoint");
+    Check(tracking.RequestUri!.Query == "?carrierBookingReference=BK%26x%3D1&cursor=a%2Bb", "encoded query");
+    Check(tracking.Headers.GetValues("X-IBM-Client-Id").Single() == "fixture-id", "client header");
+    Check(tracking.Headers.GetValues("X-IBM-Client-Secret").Single() == "fixture-secret", "secret header");
+    Check(!tracking.RequestUri!.AbsoluteUri.Contains("fixture-secret"), "secret excluded from URL");
+}
+using (var tracking = HapagLloydTrackingRequest.Create(TrackingReferenceKind.Equipment, "HLXU1234567", "fixture-id", "fixture-secret"))
+    Check(tracking.RequestUri!.Query == "?equipmentReference=HLXU1234567", "equipment query");
+using (var tracking = HapagLloydTrackingRequest.Create(TrackingReferenceKind.BillOfLading, "BL123", "fixture-id", "fixture-secret"))
+    Check(tracking.RequestUri!.Query == "?transportDocumentReference=BL123", "BL query");
+try { using var invalid = HapagLloydTrackingRequest.Create(TrackingReferenceKind.Booking, "", "fixture-id", "fixture-secret"); throw new Exception("empty reference accepted"); }
+catch (ArgumentException) { }
+try { using var invalid = HapagLloydTrackingRequest.Create(TrackingReferenceKind.Booking, "BK", "fixture-id", "bad\r\nheader"); throw new Exception("unsafe header accepted"); }
+catch (ArgumentException) { }
 Console.WriteLine("Webhook core smoke tests passed.");
 
 sealed class ExampleIdentity : IProviderDeliveryIdentity
