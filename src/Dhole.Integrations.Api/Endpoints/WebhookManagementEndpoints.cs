@@ -5,10 +5,12 @@ namespace Dhole.Integrations.Api.Endpoints;
 // Staff-only metadata. Never return raw payloads, hashes or credentials.
 public static class WebhookManagementEndpoints
 {
+    // Draft authentication choices do not implement or enable a delivery protocol.
+    private static readonly string[] DraftAuthMethods = ["oauth2", "hmac", "api_key"];
     public static void MapWebhookManagementEndpoints(this WebApplication app, bool ingressEnabled, string version)
     {
         var group = app.MapGroup("/api/integrations/webhooks").RequireAuthorization("WebhookStaffRead");
-        group.MapGet("/status", () => Results.Ok(new { ingressEnabled, version }));
+        group.MapGet("/status", () => Results.Ok(new { ingressEnabled, version, draftAuthMethods = DraftAuthMethods }));
         group.MapGet("/subscriptions", async (NpgsqlDataSource db, int? page, int? pageSize, CancellationToken ct) =>
         {
             var (number, size, offset) = Normalize(page, pageSize);
@@ -66,7 +68,7 @@ public static class WebhookManagementEndpoints
         char.IsAsciiLetterOrDigit(value[0]) && char.IsAsciiLetterOrDigit(value[^1]);
 
     private static bool IsValid(SubscriptionDraft input) =>
-        IsSlug(input.Provider) && IsSlug(input.Product) && input.AuthMethod == "oauth2";
+        IsSlug(input.Provider) && IsSlug(input.Product) && DraftAuthMethods.Contains(input.AuthMethod, StringComparer.Ordinal);
 
     private static async Task<IResult> CreateDraftAsync(SubscriptionDraft input, NpgsqlDataSource db, CancellationToken ct)
     {
@@ -98,17 +100,18 @@ public static class WebhookManagementEndpoints
         await using (var reader = await lockCmd.ExecuteReaderAsync(ct))
         {
             if (!await reader.ReadAsync(ct)) return Results.NotFound();
-            if (reader.GetBoolean(0) || reader.GetString(1) != "oauth2")
+            if (reader.GetBoolean(0))
                 return Results.Conflict(new { code = "WEBHOOK_SUBSCRIPTION_NOT_EDITABLE" });
         }
         await using var cmd = new NpgsqlCommand("""
-            UPDATE integrations.subscriptions s SET provider = @provider, product = @product
+            UPDATE integrations.subscriptions s SET provider = @provider, product = @product, auth_method = @method
             WHERE s.id = @id AND NOT s.enabled
               AND NOT EXISTS (SELECT 1 FROM integrations.webhook_receipts r WHERE r.subscription_id = s.id)
             """, conn, tx);
         cmd.Parameters.AddWithValue("id", id);
         cmd.Parameters.AddWithValue("provider", input.Provider!);
         cmd.Parameters.AddWithValue("product", input.Product!);
+        cmd.Parameters.AddWithValue("method", input.AuthMethod!);
         if (await cmd.ExecuteNonQueryAsync(ct) != 1)
             return Results.Conflict(new { code = "WEBHOOK_SUBSCRIPTION_NOT_EDITABLE" });
         await tx.CommitAsync(ct);
