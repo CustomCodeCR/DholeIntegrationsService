@@ -63,3 +63,23 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION integrations.accept_receipt(uuid,uuid,text,text,bytea,timestamptz) FROM PUBLIC;
+
+-- Rolling Tryout quota reservation; per isolated environment; no credential data.
+CREATE TABLE IF NOT EXISTS integrations.hapag_schedule_quota (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    reserved_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hapag_schedule_quota_time ON integrations.hapag_schedule_quota(reserved_at);
+
+-- Outbound credentials: versioned authenticated encryption, no plaintext columns.
+CREATE TABLE IF NOT EXISTS integrations.carrier_credentials (
+    provider text PRIMARY KEY CHECK (length(provider) BETWEEN 1 AND 100),
+    revision bigint NOT NULL CHECK (revision > 0),
+    encrypted_credentials bytea NOT NULL CHECK (octet_length(encrypted_credentials) BETWEEN 30 AND 32768),
+    key_id text NOT NULL CHECK (key_id ~ '^[A-F0-9]{64}$'),
+    updated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE TABLE IF NOT EXISTS integrations.carrier_credential_audit (
+    provider text NOT NULL, revision bigint NOT NULL, actor text NOT NULL CHECK (length(actor) BETWEEN 1 AND 200),
+    changed_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY(provider, revision)
+);

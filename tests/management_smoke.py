@@ -21,7 +21,7 @@ for path in ("status","subscriptions","receipts"):
     assert request(path,token("integrations.webhooks.read","webhook_client"))[0]==403
     code,data=request(path,token("integrations.webhooks.read"))
     assert code==200
-    if path=="status": assert data["ingressEnabled"] is False and data["version"]=="0.3.0"
+    if path=="status": assert data["ingressEnabled"] is False and data["version"]=="0.4.0"
     else: assert isinstance(data["items"],list) and isinstance(data["total"],int)
 code,data=request("receipts?page=1&pageSize=1",token("integrations.webhooks.read"))
 assert code==200 and data["pageSize"]==1 and len(data["items"])<=1
@@ -47,3 +47,46 @@ assert request("subscriptions/00000000-0000-4000-8000-000000000000",manage,"PUT"
 code,page=request("subscriptions?page=1&pageSize=100",read)
 assert code==200 and any(x["id"]==created["id"] and x["product"]=="booking" and not x["enabled"] for x in page["items"])
 print("PASS scoped draft creation, edit, validation and disabled state")
+
+carrier='carriers/hapag-lloyd/'
+assert request(carrier+'status')[0]==401
+assert request(carrier+'status',token('pricing.view'))[0]==403
+code,data=request(carrier+'status',read)
+assert code==200 and data['configured'] is False and data['enabled'] is False
+assert 'clientId' not in data and 'clientSecret' not in data
+probe={'receipt':'DEHAM','delivery':'CRLIO'}
+assert request(carrier+'test',read,'POST',probe)[0]==403
+assert request(carrier+'test',manage,'POST',probe)[0]==409
+print('PASS carrier status ACL and disabled probe; no live carrier calls')
+
+creds={'clientId':'fixture-carrier-id','clientSecret':'fixture-carrier-secret','expectedRevision':0}
+assert request(carrier+'credentials',read,'PUT',creds)[0]==403
+assert request(carrier+'credentials',token('integrations.webhooks.manage'),'PUT',creds)[0]==403
+assert request(carrier+'credentials',manage,'PUT',dict(creds,clientSecret=''))[0]==400
+code,saved=request(carrier+'credentials',manage,'PUT',creds)
+assert code==200 and saved=={'configured':True,'revision':1}
+code,status=request(carrier+'status',read)
+assert code==200 and status['configured'] and status['keyReady'] and status['credentialsUsable'] and not status['enabled']
+assert status['revision']==1 and 'fixture-carrier' not in json.dumps(status)
+assert request(carrier+'credentials',manage,'PUT',creds)[0]==409
+code,rotated=request(carrier+'credentials',manage,'PUT',dict(creds,clientSecret='fixture-rotated',expectedRevision=1))
+assert code==200 and rotated['revision']==2
+assert request(carrier+'test',manage,'POST',probe)[0]==409
+print('PASS encrypted database credential create/rotate, optimistic revision, scope and safe metadata')
+
+maersk='carriers/maersk/'
+other='carriers/future-carrier/'
+assert request(maersk+'status',read)[1]['credentialKind']=='consumer-key'
+assert request(maersk+'credentials',read,'PUT',creds)[0]==403
+mc=dict(creds,clientId='fixture-maersk-id',clientSecret='fixture-maersk-secret',customerCodes=['000123','456'])
+assert request(maersk+'credentials',manage,'PUT',dict(mc,customerCodes=['bad code']))[0]==400
+assert request(maersk+'credentials',manage,'PUT',dict(mc,customerCodes=['456','456']))[0]==400
+assert request(maersk+'credentials',manage,'PUT',mc)[1]['revision']==1
+code,ms=request(maersk+'status',read)
+assert code==200 and ms['configured'] and ms['credentialsUsable'] and not ms['supportsProbe'] and not ms['enabled']
+assert 'fixture-maersk' not in json.dumps(ms) and '000123' not in json.dumps(ms)
+assert request(maersk+'test',manage,'POST',probe)[0]==409
+assert request(other+'credentials',manage,'PUT',creds)[1]['revision']==1
+assert request(other+'status',read)[1]['credentialsUsable']
+assert request(carrier+'status',read)[1]['revision']==2
+print('PASS generic provider storage, Maersk customer codes, isolated revisions and no unregistered transport')

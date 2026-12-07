@@ -90,6 +90,7 @@ app.MapGet("/ready", async (NpgsqlDataSource db, CancellationToken ct) =>
     catch (NpgsqlException) { return Results.Json(HealthResponse("Unhealthy"), statusCode: StatusCodes.Status503ServiceUnavailable); }
 }).AllowAnonymous();
 app.MapWebhookManagementEndpoints(enabled, runtimeVersion);
+app.MapCarrierScheduleEndpoints();
 if (enabled) app.MapWebhookEndpoints();
 if (app.Environment.IsDevelopment()) app.UseCustomCodeSwagger();
 app.Run();

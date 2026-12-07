@@ -76,6 +76,44 @@ export DHOLE_IMAGE_TAG="release-${GITHUB_SHA:0:12}"
 # No environment credential output; no other services affected.
 compose=(docker compose --env-file "$env_file" -f deploy/docker-compose.staging.yml -p "$project")
 "${compose[@]}" config --quiet
+# Initialize the separate Compose key volume exactly once, under the host lease.
+# Never replace a missing key when ciphertext already exists; a restore needs its original key.
+key_volume="$project"_carrier-keys
+existing_credentials="$(printf '%s\n' 'SELECT count(*) FROM integrations.carrier_credentials;' | docker exec -i "$pg" sh -ec 'psql -U "$POSTGRES_USER" -d dhole_webhooks -At -v ON_ERROR_STOP=1')"
+[[ "$existing_credentials" =~ ^[0-9]+$ ]]
+if ! docker volume inspect "$key_volume" >/dev/null 2>&1; then
+  [[ "$existing_credentials" == 0 ]] || { echo 'Credential key volume missing; restore original key before deployment.' >&2; exit 1; }
+  docker volume create --label "com.docker.compose.project=$project" --label com.docker.compose.volume=carrier-keys "$key_volume" >/dev/null
+fi
+[[ "$(docker volume inspect -f '{{index .Labels "com.docker.compose.project"}}' "$key_volume")" == "$project" ]]
+[[ "$(docker volume inspect -f '{{index .Labels "com.docker.compose.volume"}}' "$key_volume")" == carrier-keys ]]
+docker run --rm --network none --user 0 --entrypoint sh \
+  -v "$key_volume:/keys" "dhole/integrations-api:$DHOLE_IMAGE_TAG" -ec '
+    uid="$(id -u app)"; gid="$(id -g app)"
+    umask 077
+    if [ ! -e /keys/master.key ]; then
+      [ "$1" = 0 ] || { echo "Credential master key missing; restore original key." >&2; exit 1; }
+      [ ! -L /keys/master.key ]
+      tmp="$(mktemp /keys/.key.XXXXXX)"
+      trap "rm -f \"$tmp\"" EXIT
+      head -c 32 /dev/urandom > "$tmp"
+      [ "$(wc -c < "$tmp")" = 32 ]
+      chown "$uid:$gid" "$tmp"; chmod 400 "$tmp"
+      mv -n "$tmp" /keys/master.key
+    fi
+    [ -f /keys/master.key ] && [ ! -L /keys/master.key ]
+    [ "$(wc -c < /keys/master.key)" = 32 ]
+    [ "$(stat -c %u /keys/master.key)" = "$uid" ]
+    [ "$(stat -c %a /keys/master.key)" = 400 ]
+  ' sh "$existing_credentials"
+# Verify the mounted key matches all existing records without printing the fingerprint.
+if [[ "$existing_credentials" != 0 ]]; then
+  key_id="$(docker run --rm --network none --entrypoint sh -v "$key_volume:/keys:ro" "dhole/integrations-api:$DHOLE_IMAGE_TAG" -ec 'sha256sum /keys/master.key | cut -d " " -f1 | tr a-f A-F')"
+  [[ "$key_id" =~ ^[A-F0-9]{64}$ ]]
+  matches="$(printf "SELECT count(*) FROM integrations.carrier_credentials WHERE key_id = '%s';\n" "$key_id" | docker exec -i "$pg" sh -ec 'psql -U "$POSTGRES_USER" -d dhole_webhooks -At -v ON_ERROR_STOP=1')"
+  [[ "$matches" == "$existing_credentials" ]] || { echo 'Credential key mismatch; restore original key before deployment.' >&2; exit 1; }
+  unset key_id
+fi
 "${compose[@]}" up -d --no-deps --pull never integrations-api integrations-workers
 api="$("${compose[@]}" ps -q integrations-api)"
 worker="$("${compose[@]}" ps -q integrations-workers)"
@@ -83,7 +121,7 @@ test -n "$api" && test -n "$worker"
 ready=false
 for i in $(seq 1 30); do
   addr="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" "$api")"
-  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.3.0" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
+  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.4.0" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
   sleep 2
 done
 test "$ready" = true
@@ -95,5 +133,5 @@ for pair in "integrations-api:$api" "integrations-workers:$worker"; do
   test "$(docker inspect -f '{{.Image}}' "$cid")" = "$(docker image inspect -f '{{.Id}}' "dhole/$name:$DHOLE_IMAGE_TAG")"
 done
 # Verify the actual Gateway monitoring contract, not just the container.
-curl -fsS --retry 3 --max-time 10 "$origin/api/health/integrations" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.3.0" and d["webhookIngressEnabled"] is False'
+curl -fsS --retry 3 --max-time 10 "$origin/api/health/integrations" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.4.0" and d["webhookIngressEnabled"] is False'
 echo 'PASS: exact environment API and worker running, canonical schema ready, Gateway health JSON verified, ingress disabled.'
