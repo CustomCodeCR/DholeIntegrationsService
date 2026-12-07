@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Net;
 using System.Text.Json;
 using Dhole.Integrations.Infrastructure.Carriers;
@@ -8,7 +9,6 @@ namespace Dhole.Integrations.Api.Endpoints;
 // Staff-only explicit connectivity probe; no polling or shipment mutations.
 public static class CarrierScheduleEndpoints
 {
-    private const string Prefix = "Carriers:HapagLloyd:";
     private const int MaxBytes = 1024 * 1024;
     private static readonly HttpClient Client = new(new SocketsHttpHandler
     {
@@ -17,40 +17,84 @@ public static class CarrierScheduleEndpoints
         PooledConnectionLifetime = TimeSpan.FromMinutes(5)
     }) { Timeout = TimeSpan.FromSeconds(15) };
 
-    private static bool Configured(IConfiguration config) =>
-        !string.IsNullOrWhiteSpace(config[Prefix + "ClientId"]) &&
-        !string.IsNullOrWhiteSpace(config[Prefix + "ClientSecret"]);
-    private static bool Enabled(IConfiguration config, IWebHostEnvironment env) =>
-        env.IsStaging() && config.GetValue<bool>(Prefix + "EnableTryout");
-
     public static void MapCarrierScheduleEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/integrations/webhooks/carriers/hapag-lloyd")
             .RequireAuthorization("WebhookStaffRead");
-        group.MapGet("/status", (IConfiguration config, IWebHostEnvironment env) => Results.Ok(new
+        group.MapGet("/status", StatusAsync);
+        group.MapPut("/credentials", SaveCredentialsAsync).RequireAuthorization("WebhookStaffManage");
+        group.MapPost("/test", TestAsync).RequireAuthorization("WebhookStaffManage");
+    }
+
+    private static async Task<IResult> StatusAsync(NpgsqlDataSource db, IWebHostEnvironment env, CancellationToken ct)
+    {
+        var entry = await CarrierCredentialStore.ReadAsync(db, ct);
+        var key = CarrierCredentialStore.ReadKey();
+        var ready = key is not null;
+        var usable = false;
+        if (key is not null)
+        {
+            try { if (entry is not null) { _ = CarrierCredentialStore.Decrypt(entry, key, env); usable = true; } }
+            catch (CryptographicException) { }
+            catch (JsonException) { }
+            finally { CryptographicOperations.ZeroMemory(key); }
+        }
+        return Results.Ok(new
         {
             provider = "hapag-lloyd", commercialScheduleContract = "1.0.2",
-            configured = Configured(config), enabled = Enabled(config, env),
+            configured = entry is not null, enabled = env.IsStaging() && usable,
+            keyReady = ready, credentialsUsable = usable, revision = entry?.Revision ?? 0,
+            updatedAt = entry?.UpdatedAt, environment = env.EnvironmentName,
             maxCallsPerHour = 50, maxCallsPerSecond = 1,
             trackingContractVerified = false, webhookIngressSupported = false
-        }));
-        group.MapPost("/test", TestAsync).RequireAuthorization("WebhookStaffManage");
+        });
+    }
+
+    public sealed record CredentialInput(string? ClientId, string? ClientSecret, long ExpectedRevision);
+    private static async Task<IResult> SaveCredentialsAsync(CredentialInput input, HttpContext context,
+        IWebHostEnvironment env, NpgsqlDataSource db, CancellationToken ct)
+    {
+        // Explicit pair replacement only. Do not log or echo input.
+        if (input.ClientId is not { Length: > 0 and <= 512 } || input.ClientSecret is not { Length: > 0 and <= 2048 } ||
+            string.IsNullOrWhiteSpace(input.ClientId) || string.IsNullOrWhiteSpace(input.ClientSecret) ||
+            input.ClientId.Any(char.IsControl) || input.ClientSecret.Any(char.IsControl) ||
+            input.ExpectedRevision < 0 || input.ExpectedRevision >= 9007199254740991L)
+            return Results.BadRequest(new { code = "INVALID_CARRIER_CREDENTIALS" });
+        var actor = context.User.FindFirst("sub")?.Value;
+        if (string.IsNullOrWhiteSpace(actor) || actor.Length > 200) return Results.Forbid();
+        var key = CarrierCredentialStore.ReadKey();
+        if (key is null) return Results.Json(new { code = "CARRIER_KEY_UNAVAILABLE" }, statusCode: 503);
+        try
+        {
+            var revision = await CarrierCredentialStore.SaveAsync(db, env, key,
+                new CarrierCredentialStore.Credentials(input.ClientId, input.ClientSecret), input.ExpectedRevision, actor, ct);
+            if (revision is null) return Results.Conflict(new { code = "CARRIER_CREDENTIAL_VERSION_CONFLICT" });
+            return Results.Ok(new { configured = true, revision });
+        }
+        finally { CryptographicOperations.ZeroMemory(key); }
     }
 
     public sealed record ConnectivityProbe(string? Receipt, string? Delivery);
 
-    private static async Task<IResult> TestAsync(ConnectivityProbe input, IConfiguration config,
+    private static async Task<IResult> TestAsync(ConnectivityProbe input,
         IWebHostEnvironment env, NpgsqlDataSource db, CancellationToken ct)
     {
-        if (!Enabled(config, env) || !Configured(config))
-            return Results.Conflict(new { code = "CARRIER_NOT_CONFIGURED_OR_DISABLED" });
+        if (!env.IsStaging()) return Results.Conflict(new { code = "CARRIER_NOT_CONFIGURED_OR_DISABLED" });
+        var entry = await CarrierCredentialStore.ReadAsync(db, ct);
+        var key = CarrierCredentialStore.ReadKey();
+        if (key is null) return Results.Conflict(new { code = "CARRIER_NOT_CONFIGURED_OR_DISABLED" });
         HttpRequestMessage request;
         try
         {
+            if (entry is null) return Results.Conflict(new { code = "CARRIER_NOT_CONFIGURED_OR_DISABLED" });
+            var credentials = CarrierCredentialStore.Decrypt(entry, key, env);
             request = HapagLloydCommercialScheduleRequest.Routes(input.Receipt ?? "", input.Delivery ?? "",
-                config[Prefix + "ClientId"]!, config[Prefix + "ClientSecret"]!, limit: 1);
+                credentials.ClientId, credentials.ClientSecret, limit: 1);
         }
+        catch (CryptographicException) { return Results.Conflict(new { code = "CARRIER_CREDENTIALS_UNAVAILABLE" }); }
+        catch (JsonException) { return Results.Conflict(new { code = "CARRIER_CREDENTIALS_UNAVAILABLE" }); }
         catch (ArgumentException) { return Results.BadRequest(new { code = "INVALID_CARRIER_REQUEST" }); }
+        finally { CryptographicOperations.ZeroMemory(key); }
 
         using (request)
         {

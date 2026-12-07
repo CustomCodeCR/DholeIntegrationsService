@@ -63,6 +63,15 @@ using (var next = HapagLloydCommercialScheduleRequest.NextPage(false, "a+b=", "f
     Check(next.RequestUri!.Query == "?cursor=a%2Bb%3D", "cursor-only pagination");
 try { using var invalid = HapagLloydCommercialScheduleRequest.Routes("DEHAM&", "CRLIO", "id", "secret"); throw new Exception("invalid locode accepted"); }
 catch (ArgumentException) { }
+var cipherKey = RandomNumberGenerator.GetBytes(32);
+var cipherPlain = Encoding.UTF8.GetBytes("fixture-secret");
+var cipherOne = CarrierCredentialCipher.Encrypt(cipherKey, "staging:hapag:1", cipherPlain);
+var cipherTwo = CarrierCredentialCipher.Encrypt(cipherKey, "staging:hapag:1", cipherPlain);
+Check(!cipherOne.SequenceEqual(cipherTwo), "unique nonces");
+Check(CarrierCredentialCipher.Decrypt(cipherKey, "staging:hapag:1", cipherOne).SequenceEqual(cipherPlain), "credential roundtrip");
+try { CarrierCredentialCipher.Decrypt(cipherKey, "production:hapag:1", cipherOne); throw new Exception("cross environment accepted"); } catch (CryptographicException) { }
+cipherOne[^1] ^= 1;
+try { CarrierCredentialCipher.Decrypt(cipherKey, "staging:hapag:1", cipherOne); throw new Exception("tamper accepted"); } catch (CryptographicException) { }
 Console.WriteLine("Webhook core smoke tests passed.");
 
 sealed class ExampleIdentity : IProviderDeliveryIdentity

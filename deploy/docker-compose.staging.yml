@@ -7,12 +7,11 @@ services:
       ASPNETCORE_HTTP_PORTS: "8080"
       Postgres__ConnectionString: "Host=postgres;Port=5432;Database=dhole_webhooks;Username=${POSTGRES_USER:?required};Password=${POSTGRES_PASSWORD:?required}"
       Webhooks__Enabled: "false"
-      Carriers__HapagLloyd__EnableTryout: ${HAPAG_LLOYD_TRYOUT_ENABLED:-false}
-      Carriers__HapagLloyd__ClientId: ${HAPAG_LLOYD_CLIENT_ID:-}
-      Carriers__HapagLloyd__ClientSecret: ${HAPAG_LLOYD_CLIENT_SECRET:-}
       Auth__Jwt__Issuer: ${JWT_ISSUER:-DholeAuthService}
       Auth__Jwt__Audience: ${JWT_AUDIENCE:-DholeEcosystem}
       Auth__Jwt__SecretKey: ${AUTH_JWT_SECRET:-${JWT_SECRET:?required}}
+    volumes:
+      - carrier-keys:/run/dhole-carrier-keys:ro
     expose: ["8080"]
     networks: [staging]
   integrations-workers:
@@ -29,3 +28,6 @@ networks:
   staging:
     external: true
     name: ${DHOLE_INTEGRATIONS_NETWORK:?required}
+
+volumes:
+  carrier-keys:

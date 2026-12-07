@@ -1,5 +1,7 @@
 ## [0.4.0] - 2026-12-07 (candidate)
 
+- Replace carrier environment credentials with PostgreSQL AES-256-GCM encrypted pairs, separate mounted key, staff-only write endpoint, revision conflict protection and audit. No carrier secrets in environment variables.
+
 - Add a staff-only Hapag-Lloyd staging connectivity probe with environment-held credentials, fixed outbound host, no redirect, bounded response and PostgreSQL rolling Tryout quota reservation. No production activation or scheduled polling.
 
 - Add contract-derived Commercial Schedules 1.0.2 request factories for point-to-point routes and vessel schedules by port, cursor-only pagination, UN/LOCODE/date validation and synthetic tests. No live connection.

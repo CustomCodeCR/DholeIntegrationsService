@@ -58,3 +58,18 @@ probe={'receipt':'DEHAM','delivery':'CRLIO'}
 assert request(carrier+'test',read,'POST',probe)[0]==403
 assert request(carrier+'test',manage,'POST',probe)[0]==409
 print('PASS carrier status ACL and disabled probe; no live carrier calls')
+
+creds={'clientId':'fixture-carrier-id','clientSecret':'fixture-carrier-secret','expectedRevision':0}
+assert request(carrier+'credentials',read,'PUT',creds)[0]==403
+assert request(carrier+'credentials',token('integrations.webhooks.manage'),'PUT',creds)[0]==403
+assert request(carrier+'credentials',manage,'PUT',dict(creds,clientSecret=''))[0]==400
+code,saved=request(carrier+'credentials',manage,'PUT',creds)
+assert code==200 and saved=={'configured':True,'revision':1}
+code,status=request(carrier+'status',read)
+assert code==200 and status['configured'] and status['keyReady'] and status['credentialsUsable'] and not status['enabled']
+assert status['revision']==1 and 'fixture-carrier' not in json.dumps(status)
+assert request(carrier+'credentials',manage,'PUT',creds)[0]==409
+code,rotated=request(carrier+'credentials',manage,'PUT',dict(creds,clientSecret='fixture-rotated',expectedRevision=1))
+assert code==200 and rotated['revision']==2
+assert request(carrier+'test',manage,'POST',probe)[0]==409
+print('PASS encrypted database credential create/rotate, optimistic revision, scope and safe metadata')
