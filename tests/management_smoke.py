@@ -21,7 +21,7 @@ for path in ("status","subscriptions","receipts"):
     assert request(path,token("integrations.webhooks.read","webhook_client"))[0]==403
     code,data=request(path,token("integrations.webhooks.read"))
     assert code==200
-    if path=="status": assert data["ingressEnabled"] is False and data["version"]=="0.4.0"
+    if path=="status": assert data["ingressEnabled"] is False and data["version"]=="0.5.0"
     else: assert isinstance(data["items"],list) and isinstance(data["total"],int)
 code,data=request("receipts?page=1&pageSize=1",token("integrations.webhooks.read"))
 assert code==200 and data["pageSize"]==1 and len(data["items"])<=1

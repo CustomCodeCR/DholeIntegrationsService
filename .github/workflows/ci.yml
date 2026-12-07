@@ -95,7 +95,7 @@ jobs:
           port="$(docker port "$name-api" 8080/tcp | head -1 | cut -d: -f2)"
           ready=false
           for i in $(seq 1 30); do
-            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.4.0" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 2 "http://127.0.0.1:$port/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
+            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.5.0" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 2 "http://127.0.0.1:$port/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
             sleep 2
           done
           test "$ready" = true

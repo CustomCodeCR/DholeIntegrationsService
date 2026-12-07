@@ -48,7 +48,8 @@ builder.Services.AddAuthorization(options => options.AddPolicy("WebhookStaffMana
             .SelectMany(c => c.Value.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries))
             .Contains("integrations.webhooks.manage", StringComparer.Ordinal));
 }));
-if (enabled)
+var legacyJwtEnabled = enabled && !string.IsNullOrWhiteSpace(builder.Configuration["Webhooks:SigningKeyBase64"]);
+if (legacyJwtEnabled)
 {
     var issuer = builder.Configuration["Webhooks:Issuer"] ?? throw new InvalidOperationException("Webhook issuer required");
     var audience = builder.Configuration["Webhooks:Audience"] ?? throw new InvalidOperationException("Webhook audience required");
@@ -70,9 +71,9 @@ if (enabled)
 else builder.Services.AddAuthentication();
 builder.Services.AddAuthorization(options => options.AddPolicy("WebhookClient", policy =>
 {
-    if (enabled) policy.AddAuthenticationSchemes("WebhookClient");
+    if (legacyJwtEnabled) policy.AddAuthenticationSchemes("WebhookClient");
     policy.RequireAuthenticatedUser();
-    policy.RequireAssertion(ctx => enabled &&
+    policy.RequireAssertion(ctx => legacyJwtEnabled &&
         ctx.User.FindAll("scope").SelectMany(c=>c.Value.Split(' ',StringSplitOptions.RemoveEmptyEntries))
             .Contains("integrations.webhooks.deliver",StringComparer.Ordinal) &&
         ctx.User.HasClaim("token_use","webhook_client"));
@@ -91,7 +92,7 @@ app.MapGet("/ready", async (NpgsqlDataSource db, CancellationToken ct) =>
 }).AllowAnonymous();
 app.MapWebhookManagementEndpoints(enabled, runtimeVersion);
 app.MapCarrierScheduleEndpoints();
-if (enabled) app.MapWebhookEndpoints();
+if (enabled) { app.MapWebhookTokenEndpoint(); app.MapWebhookEndpoints(legacyJwtEnabled); }
 if (app.Environment.IsDevelopment()) app.UseCustomCodeSwagger();
 app.Run();
 public partial class Program { }
