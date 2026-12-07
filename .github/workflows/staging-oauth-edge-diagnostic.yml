@@ -1,0 +1,25 @@
+name: Staging OAuth edge diagnostic (synthetic only)
+on:
+  push:
+    branches: ['diagnostic/staging-oauth-edge-20261207']
+permissions:
+  contents: read
+concurrency:
+  group: dhole-integrations-staging
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.ref == 'refs/heads/diagnostic/staging-oauth-edge-20261207'
+    runs-on: dhole-staging
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare direct, loopback Gateway and public OAuth
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.local/state/dhole-deploy-locks"
+          exec 9>"$HOME/.local/state/dhole-deploy-locks/host-infrastructure.lock"
+          flock -x -w 90 9
+          python3 tests/diagnose_staging_oauth_edge.py
