@@ -10,6 +10,8 @@ services:
       Auth__Jwt__Issuer: ${JWT_ISSUER:-DholeAuthService}
       Auth__Jwt__Audience: ${JWT_AUDIENCE:-DholeEcosystem}
       Auth__Jwt__SecretKey: ${AUTH_JWT_SECRET:-${JWT_SECRET:?required}}
+    volumes:
+      - carrier-keys:/run/dhole-carrier-keys:ro
     expose: ["8080"]
     networks: [staging]
   integrations-workers:
@@ -26,3 +28,6 @@ networks:
   staging:
     external: true
     name: ${DHOLE_INTEGRATIONS_NETWORK:?required}
+
+volumes:
+  carrier-keys:

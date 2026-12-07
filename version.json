@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeIntegrationsService",
-  "version": "0.3.0",
-  "ecosystemVersion": "3.4.0",
-  "releaseId": "DH-20261206-WEBHOOKS-MANAGEMENT-340",
+  "version": "0.4.0",
+  "ecosystemVersion": "3.6.0",
+  "releaseId": "DH-20261207-CARRIER-HAPAG-360",
   "releaseStatus": "candidate-ci-staging-pending",
-  "businessReleaseId": "DH-20261206-WEBHOOKS-MANAGEMENT-340"
+  "businessReleaseId": "DH-20261207-CARRIER-HAPAG-360"
 }

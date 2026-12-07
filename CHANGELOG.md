@@ -1,3 +1,17 @@
+## [0.4.0] - 2026-12-07 (candidate)
+
+- Generalize encrypted credential store and staff API to validated provider slugs, preserving Hapag-Lloyd compatibility. Maersk Consumer Key/Secret and optional encrypted customer codes; unregistered providers can store credentials but cannot initiate outbound calls. One active pair per provider/environment.
+
+- Prepare deployment-time independent key volume initialization with non-overwriting restore guard, key fingerprint validation against existing ciphertext, and no carrier `.env` configuration.
+
+- Replace carrier environment credentials with PostgreSQL AES-256-GCM encrypted pairs, separate mounted key, staff-only write endpoint, revision conflict protection and audit. No carrier secrets in environment variables.
+
+- Add a staff-only Hapag-Lloyd staging connectivity probe with environment-held credentials, fixed outbound host, no redirect, bounded response and PostgreSQL rolling Tryout quota reservation. No production activation or scheduled polling.
+
+- Add contract-derived Commercial Schedules 1.0.2 request factories for point-to-point routes and vessel schedules by port, cursor-only pagination, UN/LOCODE/date validation and synthetic tests. No live connection.
+
+- Prepare a restricted Hapag-Lloyd Track and Trace v2 request adapter with explicit credential headers, single-reference queries and encoded pagination cursor. No network registration, no public ingress, no live carrier validation or operational updates. Official product contract and connectivity remain required.
+
 ## [0.3.0] - 2026-12-06
 
 - Add staff-scoped creation and editing of disabled OAuth subscription drafts, with immutable receipt history and validation. Public ingress and credential issuance remain disabled pending coordinated release.
