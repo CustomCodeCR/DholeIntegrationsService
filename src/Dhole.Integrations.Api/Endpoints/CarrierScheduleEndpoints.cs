@@ -19,42 +19,52 @@ public static class CarrierScheduleEndpoints
 
     public static void MapCarrierScheduleEndpoints(this WebApplication app)
     {
-        var group = app.MapGroup("/api/integrations/webhooks/carriers/hapag-lloyd")
+        var group = app.MapGroup("/api/integrations/webhooks/carriers/{provider}")
             .RequireAuthorization("WebhookStaffRead");
         group.MapGet("/status", StatusAsync);
         group.MapPut("/credentials", SaveCredentialsAsync).RequireAuthorization("WebhookStaffManage");
         group.MapPost("/test", TestAsync).RequireAuthorization("WebhookStaffManage");
     }
 
-    private static async Task<IResult> StatusAsync(NpgsqlDataSource db, IWebHostEnvironment env, CancellationToken ct)
+    private static async Task<IResult> StatusAsync(string provider, NpgsqlDataSource db, IWebHostEnvironment env, CancellationToken ct)
     {
-        var entry = await CarrierCredentialStore.ReadAsync(db, ct);
+        if (!ValidProvider(provider)) return Results.BadRequest(new { code = "INVALID_CARRIER_PROVIDER" });
+        var entry = await CarrierCredentialStore.ReadAsync(db, provider, ct);
         var key = CarrierCredentialStore.ReadKey();
         var ready = key is not null;
         var usable = false;
         if (key is not null)
         {
-            try { if (entry is not null) { _ = CarrierCredentialStore.Decrypt(entry, key, env); usable = true; } }
+            try { if (entry is not null) { _ = CarrierCredentialStore.Decrypt(entry, key, env, provider); usable = true; } }
             catch (CryptographicException) { }
             catch (JsonException) { }
             finally { CryptographicOperations.ZeroMemory(key); }
         }
         return Results.Ok(new
         {
-            provider = "hapag-lloyd", commercialScheduleContract = "1.0.2",
-            configured = entry is not null, enabled = env.IsStaging() && usable,
+            provider, credentialKind = provider == "maersk" ? "consumer-key" : provider == "hapag-lloyd" ? "client-id" : "key-secret",
+            commercialScheduleContract = provider == "hapag-lloyd" ? "1.0.2" : null,
+            supportsProbe = provider == "hapag-lloyd",
+            configured = entry is not null, enabled = provider == "hapag-lloyd" && env.IsStaging() && usable,
             keyReady = ready, credentialsUsable = usable, revision = entry?.Revision ?? 0,
             updatedAt = entry?.UpdatedAt, environment = env.EnvironmentName,
-            maxCallsPerHour = 50, maxCallsPerSecond = 1,
+            maxCallsPerHour = provider == "hapag-lloyd" ? (int?)50 : null,
+            maxCallsPerSecond = provider == "hapag-lloyd" ? (int?)1 : null,
             trackingContractVerified = false, webhookIngressSupported = false
         });
     }
 
-    public sealed record CredentialInput(string? ClientId, string? ClientSecret, long ExpectedRevision);
-    private static async Task<IResult> SaveCredentialsAsync(CredentialInput input, HttpContext context,
+    private static bool ValidProvider(string value) => value.Length is > 0 and <= 100 &&
+        System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\z");
+
+    public sealed record CredentialInput(string? ClientId, string? ClientSecret, long ExpectedRevision, string[]? CustomerCodes = null);
+    private static async Task<IResult> SaveCredentialsAsync(string provider, CredentialInput input, HttpContext context,
         IWebHostEnvironment env, NpgsqlDataSource db, CancellationToken ct)
     {
         // Explicit pair replacement only. Do not log or echo input.
+        if (!ValidProvider(provider)) return Results.BadRequest(new { code = "INVALID_CARRIER_PROVIDER" });
+        if (input.CustomerCodes is { } codes && (codes.Length > 50 || codes.Any(c => c is null || c.Length is < 1 or > 64 || !c.All(ch => char.IsAsciiLetterOrDigit(ch) || ch == '-' || ch == '_')) || codes.Distinct(StringComparer.Ordinal).Count() != codes.Length))
+            return Results.BadRequest(new { code = "INVALID_CUSTOMER_CODES" });
         if (input.ClientId is not { Length: > 0 and <= 512 } || input.ClientSecret is not { Length: > 0 and <= 2048 } ||
             string.IsNullOrWhiteSpace(input.ClientId) || string.IsNullOrWhiteSpace(input.ClientSecret) ||
             input.ClientId.Any(char.IsControl) || input.ClientSecret.Any(char.IsControl) ||
@@ -67,7 +77,7 @@ public static class CarrierScheduleEndpoints
         try
         {
             var revision = await CarrierCredentialStore.SaveAsync(db, env, key,
-                new CarrierCredentialStore.Credentials(input.ClientId, input.ClientSecret), input.ExpectedRevision, actor, ct);
+                provider, new CarrierCredentialStore.Credentials(input.ClientId, input.ClientSecret, input.CustomerCodes), input.ExpectedRevision, actor, ct);
             if (revision is null) return Results.Conflict(new { code = "CARRIER_CREDENTIAL_VERSION_CONFLICT" });
             return Results.Ok(new { configured = true, revision });
         }
@@ -76,18 +86,20 @@ public static class CarrierScheduleEndpoints
 
     public sealed record ConnectivityProbe(string? Receipt, string? Delivery);
 
-    private static async Task<IResult> TestAsync(ConnectivityProbe input,
+    private static async Task<IResult> TestAsync(string provider, ConnectivityProbe input,
         IWebHostEnvironment env, NpgsqlDataSource db, CancellationToken ct)
     {
+        if (!ValidProvider(provider)) return Results.BadRequest(new { code = "INVALID_CARRIER_PROVIDER" });
+        if (provider != "hapag-lloyd") return Results.Conflict(new { code = "CARRIER_ADAPTER_NOT_AVAILABLE" });
         if (!env.IsStaging()) return Results.Conflict(new { code = "CARRIER_NOT_CONFIGURED_OR_DISABLED" });
-        var entry = await CarrierCredentialStore.ReadAsync(db, ct);
+        var entry = await CarrierCredentialStore.ReadAsync(db, provider, ct);
         var key = CarrierCredentialStore.ReadKey();
         if (key is null) return Results.Conflict(new { code = "CARRIER_NOT_CONFIGURED_OR_DISABLED" });
         HttpRequestMessage request;
         try
         {
             if (entry is null) return Results.Conflict(new { code = "CARRIER_NOT_CONFIGURED_OR_DISABLED" });
-            var credentials = CarrierCredentialStore.Decrypt(entry, key, env);
+            var credentials = CarrierCredentialStore.Decrypt(entry, key, env, provider);
             request = HapagLloydCommercialScheduleRequest.Routes(input.Receipt ?? "", input.Delivery ?? "",
                 credentials.ClientId, credentials.ClientSecret, limit: 1);
         }

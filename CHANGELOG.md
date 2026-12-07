@@ -1,5 +1,7 @@
 ## [0.4.0] - 2026-12-07 (candidate)
 
+- Generalize encrypted credential store and staff API to validated provider slugs, preserving Hapag-Lloyd compatibility. Maersk Consumer Key/Secret and optional encrypted customer codes; unregistered providers can store credentials but cannot initiate outbound calls. One active pair per provider/environment.
+
 - Prepare deployment-time independent key volume initialization with non-overwriting restore guard, key fingerprint validation against existing ciphertext, and no carrier `.env` configuration.
 
 - Replace carrier environment credentials with PostgreSQL AES-256-GCM encrypted pairs, separate mounted key, staff-only write endpoint, revision conflict protection and audit. No carrier secrets in environment variables.

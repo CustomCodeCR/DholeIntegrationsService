@@ -100,6 +100,7 @@ jobs:
           done
           test "$ready" = true
           python3 tests/management_smoke.py "$port"
+          test "$(psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -Atc "SELECT count(*) FROM integrations.carrier_credentials WHERE provider IN ('maersk','future-carrier') AND revision=1 AND position(convert_to('fixture-maersk','UTF8') in encrypted_credentials)=0 AND position(convert_to('000123','UTF8') in encrypted_credentials)=0")" = 2
           test "$(psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -Atc "SELECT count(*) FROM integrations.carrier_credential_audit WHERE provider='hapag-lloyd'")" = 2
           test "$(psql -h 127.0.0.1 -U webhook_ci -d webhook_ci -Atc "SELECT count(*) FROM integrations.carrier_credentials WHERE provider='hapag-lloyd' AND revision=2 AND position(convert_to('fixture-carrier','UTF8') in encrypted_credentials)=0 AND position(convert_to('fixture-rotated','UTF8') in encrypted_credentials)=0")" = 1
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "http://127.0.0.1:$port/api/webhooks/maersk/booking-status")" = 404

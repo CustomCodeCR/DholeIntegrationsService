@@ -73,3 +73,20 @@ code,rotated=request(carrier+'credentials',manage,'PUT',dict(creds,clientSecret=
 assert code==200 and rotated['revision']==2
 assert request(carrier+'test',manage,'POST',probe)[0]==409
 print('PASS encrypted database credential create/rotate, optimistic revision, scope and safe metadata')
+
+maersk='carriers/maersk/'
+other='carriers/future-carrier/'
+assert request(maersk+'status',read)[1]['credentialKind']=='consumer-key'
+assert request(maersk+'credentials',read,'PUT',creds)[0]==403
+mc=dict(creds,clientId='fixture-maersk-id',clientSecret='fixture-maersk-secret',customerCodes=['000123','456'])
+assert request(maersk+'credentials',manage,'PUT',dict(mc,customerCodes=['bad code']))[0]==400
+assert request(maersk+'credentials',manage,'PUT',dict(mc,customerCodes=['456','456']))[0]==400
+assert request(maersk+'credentials',manage,'PUT',mc)[1]['revision']==1
+code,ms=request(maersk+'status',read)
+assert code==200 and ms['configured'] and ms['credentialsUsable'] and not ms['supportsProbe'] and not ms['enabled']
+assert 'fixture-maersk' not in json.dumps(ms) and '000123' not in json.dumps(ms)
+assert request(maersk+'test',manage,'POST',probe)[0]==409
+assert request(other+'credentials',manage,'PUT',creds)[1]['revision']==1
+assert request(other+'status',read)[1]['credentialsUsable']
+assert request(carrier+'status',read)[1]['revision']==2
+print('PASS generic provider storage, Maersk customer codes, isolated revisions and no unregistered transport')
