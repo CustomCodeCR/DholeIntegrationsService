@@ -1,3 +1,7 @@
+## [0.6.1] - 2026-12-07
+
+- Add direct and public OAuth staging checks with sanitized HTTP diagnostics, no redirects and no raw secret logging. Preserve callback, deduplication and Redis checks. Avoid parsing empty readiness responses.
+
 ## [0.6.0] - 2026-12-07
 
 - Add explicit allowlisted Commercial Schedules vessel-by-port probe, backward-compatible route probe, HTTP diagnostics and safe response metadata. Retain staging-only, quotas, scopes and no raw provider payload.

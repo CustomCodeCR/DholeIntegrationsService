@@ -127,7 +127,7 @@ test -n "$api" && test -n "$worker"
 ready=false
 for i in $(seq 1 30); do
   addr="$(docker inspect -f "{{(index .NetworkSettings.Networks \"$network\").IPAddress}}" "$api")"
-  if [[ -n "$addr" ]] && curl -fsS --max-time 3 "http://$addr:8080/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]==sys.argv[2] and d["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress" "$version" && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress"; then ready=true; break; fi
+  if [[ -n "$addr" ]] && readiness="$(curl -fsS --max-time 3 "http://$addr:8080/ready" 2>/dev/null)" && printf '%s' "$readiness" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]==sys.argv[2] and d["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress" "$version" && curl -fsS --max-time 3 "http://$addr:8080/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] == (sys.argv[1]=="true")' "$ingress"; then ready=true; break; fi
   sleep 2
 done
 test "$ready" = true
@@ -149,6 +149,6 @@ if [[ "$ingress" == true ]]; then
   # Fail unless the public Gateway actually routes both endpoints to the isolated service.
   test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' "$origin/api/webhooks/maersk/booking-status")" = 401
   test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d 'grant_type=client_credentials&client_id=00000000-0000-4000-8000-000000000000&client_secret=invalid' "$origin/api/webhooks/oauth/token")" = 401
-  python3 tests/staging_oauth_smoke.py "$pg" "$origin"
+  python3 tests/staging_oauth_smoke.py "$pg" "$origin" "$addr"
 fi
 echo "PASS: isolated API and worker, canonical schema, Gateway readiness and ingress=$ingress."
