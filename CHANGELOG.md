@@ -1,5 +1,7 @@
 ## [0.4.0] - 2026-12-07 (candidate)
 
+- Prepare deployment-time independent key volume initialization with non-overwriting restore guard, key fingerprint validation against existing ciphertext, and no carrier `.env` configuration.
+
 - Replace carrier environment credentials with PostgreSQL AES-256-GCM encrypted pairs, separate mounted key, staff-only write endpoint, revision conflict protection and audit. No carrier secrets in environment variables.
 
 - Add a staff-only Hapag-Lloyd staging connectivity probe with environment-held credentials, fixed outbound host, no redirect, bounded response and PostgreSQL rolling Tryout quota reservation. No production activation or scheduled polling.
