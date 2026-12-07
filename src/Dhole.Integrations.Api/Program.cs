@@ -87,7 +87,7 @@ object HealthResponse(string status) => new { service = "DholeIntegrationsServic
 app.MapGet("/health", () => Results.Ok(HealthResponse("Healthy"))).AllowAnonymous();
 app.MapGet("/ready", async (NpgsqlDataSource db, CancellationToken ct) =>
 {
-    try { await using var cmd = db.CreateCommand("SELECT 1 FROM integrations.subscriptions LIMIT 1"); await cmd.ExecuteScalarAsync(ct); return Results.Ok(HealthResponse("Healthy")); }
+    try { await using var cmd = db.CreateCommand("SELECT to_regclass('integrations.webhook_oauth_credentials') IS NOT NULL AND to_regclass('integrations.webhook_oauth_tokens') IS NOT NULL AND to_regclass('integrations.subscriptions') IS NOT NULL"); if (await cmd.ExecuteScalarAsync(ct) is not true) return Results.Json(HealthResponse("Unhealthy"), statusCode: StatusCodes.Status503ServiceUnavailable); return Results.Ok(HealthResponse("Healthy")); }
     catch (NpgsqlException) { return Results.Json(HealthResponse("Unhealthy"), statusCode: StatusCodes.Status503ServiceUnavailable); }
 }).AllowAnonymous();
 app.MapWebhookManagementEndpoints(enabled, runtimeVersion);

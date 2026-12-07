@@ -1,3 +1,7 @@
+## [0.5.1] - 2026-12-07
+
+- Enable OAuth ingress only in the develop staging deployment, preserve production disabled, and verify public token exchange, scoped delivery, duplicate protection and Redis publication using a disposable synthetic subscription.
+
 # Changelog
 
 ## [0.5.0] - 2026-12-07
