@@ -93,9 +93,10 @@ jobs:
             -e Redis__ConnectionString="$name-redis:6379" -e Redis__Streams__SourceService=DholeIntegrationsService \
             -e Redis__Streams__DefaultStreamName=dhole.integrations.events.v1 dhole/integrations-workers:ci >/dev/null
           port="$(docker port "$name-api" 8080/tcp | head -1 | cut -d: -f2)"
+          version="$(python3 -c 'import json; print(json.load(open("version.json"))["version"])')"
           ready=false
           for i in $(seq 1 30); do
-            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]=="0.5.1" and d["webhookIngressEnabled"] is False' && curl -fsS --max-time 2 "http://127.0.0.1:$port/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
+            if curl -fsS --max-time 2 "http://127.0.0.1:$port/ready" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["service"]=="DholeIntegrationsService" and d["status"]=="Healthy" and d["version"]==sys.argv[1] and d["webhookIngressEnabled"] is False' "$version" && curl -fsS --max-time 2 "http://127.0.0.1:$port/health" | python3 -c 'import json,sys; assert json.load(sys.stdin)["webhookIngressEnabled"] is False'; then ready=true; break; fi
             sleep 2
           done
           test "$ready" = true
