@@ -63,3 +63,10 @@ BEGIN
 END;
 $$;
 REVOKE ALL ON FUNCTION integrations.accept_receipt(uuid,uuid,text,text,bytea,timestamptz) FROM PUBLIC;
+
+-- Rolling Tryout quota reservation; per isolated environment; no credential data.
+CREATE TABLE IF NOT EXISTS integrations.hapag_schedule_quota (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    reserved_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS hapag_schedule_quota_time ON integrations.hapag_schedule_quota(reserved_at);

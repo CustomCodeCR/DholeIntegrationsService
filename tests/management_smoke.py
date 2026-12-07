@@ -47,3 +47,14 @@ assert request("subscriptions/00000000-0000-4000-8000-000000000000",manage,"PUT"
 code,page=request("subscriptions?page=1&pageSize=100",read)
 assert code==200 and any(x["id"]==created["id"] and x["product"]=="booking" and not x["enabled"] for x in page["items"])
 print("PASS scoped draft creation, edit, validation and disabled state")
+
+carrier='carriers/hapag-lloyd/'
+assert request(carrier+'status')[0]==401
+assert request(carrier+'status',token('pricing.view'))[0]==403
+code,data=request(carrier+'status',read)
+assert code==200 and data['configured'] is False and data['enabled'] is False
+assert 'clientId' not in data and 'clientSecret' not in data
+probe={'receipt':'DEHAM','delivery':'CRLIO'}
+assert request(carrier+'test',read,'POST',probe)[0]==403
+assert request(carrier+'test',manage,'POST',probe)[0]==409
+print('PASS carrier status ACL and disabled probe; no live carrier calls')
