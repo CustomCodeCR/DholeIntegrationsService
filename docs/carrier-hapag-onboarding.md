@@ -13,3 +13,9 @@ Observed in supplied portal screenshots on 2026-12-07: Hapag-Lloyd Commercial Sc
 3. For inbound, implement isolated OAuth client credentials issuance, scoped subscription identity, expiry/revocation, gateway exact routes, provider acknowledgment and delivery identity. HMAC requires exact signature/replay contract. Verify real provider connectivity.
 4. Normalize events with carrier and booking/BL/container identities, durable outbox/inbox, dedupe, authorized Operations matching and SignalR refresh/reconnect. Do not automatically change a shipment on ambiguous matching.
 5. CI, version/manifest checks, staging real-provider test, browser/ACL and recovery tests, then same validated release promotion. No activation from this candidate.
+
+## Uploaded contracts verified (2026-12-07)
+- Commercial Schedules 1.0.2 SHA-256 `d9918b45e45cb595b203f81b8132404e1982d32e32e39316968ec3315a60e8bc`: both copies identical. GET /hlag/external/v1/point-to-point-routes and /vessel-schedules. Tryout 50/h, 1/s. Subsequent requests cursor only. Request factory covers selected filters; no transport or quota enforcement.
+- OVS 3.0.7 SHA-256 `aac175221848ae15cd5afe637164f0eddbc2ad109b66f52c96fb33add4c25f3d`: GET /v3/service-schedules, root server /hlag/external/v3/schedule-dcsa-ovs; operation server overrides with localhost. Confirm effective deployed URL and subscription before implementation.
+- Prices 2.1.4 SHA-256 `9ae6df995be571d784a277efd3b8e267f2f4351662c5c49b481c5e4693246e3e`: POST /prices and /quotations under /hlag/external/v2/quotation-booking-engine/external. Tryout 40/day, 10/min, 1/s. Creates offers/quotations; no automatic POST or retry. Entitlement pending; not equivalent to confirmed Offers v4 contract.
+- All three use X-IBM-Client-Id and X-IBM-Client-Secret. None is Track and Trace v2 or a webhook delivery contract. Ingress remains disabled and provisional tracking request must not be invoked.

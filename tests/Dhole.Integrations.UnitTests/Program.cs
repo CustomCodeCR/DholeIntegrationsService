@@ -51,6 +51,18 @@ try { using var invalid = HapagLloydTrackingRequest.Create(TrackingReferenceKind
 catch (ArgumentException) { }
 try { using var invalid = HapagLloydTrackingRequest.Create(TrackingReferenceKind.Booking, "BK", "fixture-id", "bad\r\nheader"); throw new Exception("unsafe header accepted"); }
 catch (ArgumentException) { }
+using (var routes = HapagLloydCommercialScheduleRequest.Routes("DEHAM", "CRLIO", "fixture-id", "fixture-secret", new DateOnly(2026,12,10), maxTranshipment:0, limit:15))
+{
+    Check(routes.RequestUri!.AbsoluteUri == "https://api.hlag.com/hlag/external/v1/point-to-point-routes?placeOfReceipt=DEHAM&placeOfDelivery=CRLIO&departureStartDate=2026-12-10&maxTranshipment=0&limit=15", "commercial routes URI");
+    Check(routes.Headers.GetValues("API-Version").Single() == "1", "commercial major version");
+    Check(routes.Headers.GetValues("X-IBM-Client-Secret").Single() == "fixture-secret", "commercial credential header");
+}
+using (var vessel = HapagLloydCommercialScheduleRequest.VesselByPort("CRLIO", "fixture-id", "fixture-secret"))
+    Check(vessel.RequestUri!.AbsolutePath.EndsWith("/vessel-schedules") && vessel.RequestUri.Query == "?UNLocationCode=CRLIO", "vessel by port");
+using (var next = HapagLloydCommercialScheduleRequest.NextPage(false, "a+b=", "fixture-id", "fixture-secret"))
+    Check(next.RequestUri!.Query == "?cursor=a%2Bb%3D", "cursor-only pagination");
+try { using var invalid = HapagLloydCommercialScheduleRequest.Routes("DEHAM&", "CRLIO", "id", "secret"); throw new Exception("invalid locode accepted"); }
+catch (ArgumentException) { }
 Console.WriteLine("Webhook core smoke tests passed.");
 
 sealed class ExampleIdentity : IProviderDeliveryIdentity

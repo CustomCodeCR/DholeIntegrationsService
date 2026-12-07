@@ -1,5 +1,7 @@
 ## [0.4.0] - 2026-12-07 (candidate)
 
+- Add contract-derived Commercial Schedules 1.0.2 request factories for point-to-point routes and vessel schedules by port, cursor-only pagination, UN/LOCODE/date validation and synthetic tests. No live connection.
+
 - Prepare a restricted Hapag-Lloyd Track and Trace v2 request adapter with explicit credential headers, single-reference queries and encoded pagination cursor. No network registration, no public ingress, no live carrier validation or operational updates. Official product contract and connectivity remain required.
 
 ## [0.3.0] - 2026-12-06
