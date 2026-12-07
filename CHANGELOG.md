@@ -1,3 +1,7 @@
+## [0.6.0] - 2026-12-07
+
+- Add explicit allowlisted Commercial Schedules vessel-by-port probe, backward-compatible route probe, HTTP diagnostics and safe response metadata. Retain staging-only, quotas, scopes and no raw provider payload.
+
 ## [0.5.1] - 2026-12-07
 
 - Enable OAuth ingress only in the develop staging deployment, preserve production disabled, and verify public token exchange, scoped delivery, duplicate protection and Redis publication using a disposable synthetic subscription.

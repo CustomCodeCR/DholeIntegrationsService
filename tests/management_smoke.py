@@ -1,6 +1,8 @@
 import base64, hashlib, hmac, json, sys, time
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
+from pathlib import Path
+expected_version = json.loads((Path(__file__).resolve().parents[1] / "version.json").read_text())["version"]
 key=b"ci_fixture_webhook_staff_key_32_bytes_only"
 def token(scope, use=None):
     def enc(x): return base64.urlsafe_b64encode(json.dumps(x).encode()).rstrip(b"=").decode()
@@ -21,7 +23,7 @@ for path in ("status","subscriptions","receipts"):
     assert request(path,token("integrations.webhooks.read","webhook_client"))[0]==403
     code,data=request(path,token("integrations.webhooks.read"))
     assert code==200
-    if path=="status": assert data["ingressEnabled"] is False and data["version"]=="0.5.1"
+    if path=="status": assert data["ingressEnabled"] is False and data["version"]==expected_version
     else: assert isinstance(data["items"],list) and isinstance(data["total"],int)
 code,data=request("receipts?page=1&pageSize=1",token("integrations.webhooks.read"))
 assert code==200 and data["pageSize"]==1 and len(data["items"])<=1
