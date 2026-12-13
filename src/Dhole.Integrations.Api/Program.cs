@@ -30,24 +30,16 @@ builder.Services.AddAuthentication().AddJwtBearer("WebhookStaff", options =>
         ValidAlgorithms = [SecurityAlgorithms.HmacSha256], ClockSkew = TimeSpan.FromSeconds(30)
     };
 });
-builder.Services.AddAuthorization(options => options.AddPolicy("WebhookStaffRead", policy =>
+builder.Services.AddAuthorization(options =>
 {
-    policy.AddAuthenticationSchemes("WebhookStaff");
-    policy.RequireAuthenticatedUser();
-    policy.RequireAssertion(ctx => !ctx.User.HasClaim("token_use", "webhook_client") &&
-        ctx.User.Claims.Where(c => c.Type is "scope" or "scp" or "scopes")
-            .SelectMany(c => c.Value.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries))
-            .Contains("integrations.webhooks.read", StringComparer.Ordinal));
-}));
-builder.Services.AddAuthorization(options => options.AddPolicy("WebhookStaffManage", policy =>
-{
-    policy.AddAuthenticationSchemes("WebhookStaff");
-    policy.RequireAuthenticatedUser();
-    policy.RequireAssertion(ctx => !ctx.User.HasClaim("token_use", "webhook_client") &&
-        ctx.User.Claims.Where(c => c.Type is "scope" or "scp" or "scopes")
-            .SelectMany(c => c.Value.Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries))
-            .Contains("integrations.webhooks.manage", StringComparer.Ordinal));
-}));
+    foreach (var (scope, prerequisite) in WebhookStaffScopes.Policies)
+        options.AddPolicy(scope, policy =>
+        {
+            policy.AddAuthenticationSchemes("WebhookStaff");
+            policy.RequireAuthenticatedUser();
+            policy.RequireAssertion(ctx => WebhookStaffScopes.Allows(ctx.User, scope, prerequisite));
+        });
+});
 var legacyJwtEnabled = enabled && !string.IsNullOrWhiteSpace(builder.Configuration["Webhooks:SigningKeyBase64"]);
 if (legacyJwtEnabled)
 {

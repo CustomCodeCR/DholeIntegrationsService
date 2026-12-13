@@ -18,9 +18,9 @@ public static class WebhookOAuthEndpoints
     }
     public static void MapWebhookOAuthManagement(this RouteGroupBuilder group, bool ingressEnabled)
     {
-        group.MapPost("/subscriptions/{id:guid}/credentials", IssueAsync).RequireAuthorization("WebhookStaffManage");
+        group.MapPost("/subscriptions/{id:guid}/credentials", IssueAsync).RequireAuthorization(WebhookStaffScopes.IssueCredentials);
         group.MapPut("/subscriptions/{id:guid}/enabled", (Guid id, Activation input, NpgsqlDataSource db, CancellationToken ct) =>
-            SetEnabledAsync(id,input,ingressEnabled,db,ct)).RequireAuthorization("WebhookStaffManage");
+            SetEnabledAsync(id,input,ingressEnabled,db,ct)).RequireAuthorization(WebhookStaffScopes.SetEnabled);
     }
     public static void MapWebhookTokenEndpoint(this WebApplication app) =>
         app.MapPost("/api/webhooks/oauth/token", TokenAsync).AllowAnonymous();
