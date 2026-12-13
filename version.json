@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "ecosystem": "Dhole",
   "component": "DholeIntegrationsService",
-  "version": "1.0.2",
-  "ecosystemVersion": "7.0.12",
+  "version": "1.0.3",
+  "ecosystemVersion": "7.0.27",
   "releaseId": "DH-20261212-GRANULAR-SCOPES-4000",
   "releaseStatus": "candidate-partial-ci-staging-pending",
   "businessReleaseId": "DH-20261212-GRANULAR-SCOPES-4000"

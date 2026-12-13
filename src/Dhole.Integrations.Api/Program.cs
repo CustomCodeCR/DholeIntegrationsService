@@ -8,6 +8,12 @@ using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
+// Match the finite ecosystem header budget for granular JWT claims.
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestHeadersTotalSize = 128 * 1024;
+    options.Limits.Http2.MaxRequestHeaderFieldSize = 128 * 1024;
+});
 builder.Services.AddCustomCodeApiWithSwagger(title: "Dhole Integrations Service", version: "v1");
 builder.Services.AddApplication();
 builder.Services.AddPersistence(builder.Configuration);
