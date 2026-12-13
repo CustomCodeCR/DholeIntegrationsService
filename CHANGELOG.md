@@ -1,3 +1,7 @@
+## [1.0.1] - 2026-12-12 (partial candidate; not deployable)
+
+- Update isolated runtime JWT smoke fixtures for all ten action scopes; assert independent read, mutation prerequisites, wrong-scope, legacy, wildcard and provider-token denials.
+
 ## [1.0.0] - 2026-12-12 (partial candidate; not deployable)
 
 - Separate ten staff webhook, subscription, OAuth and carrier endpoints into exact scopes. Preserve existing read prerequisites, provider OAuth, encrypted credentials, idempotent receipt and outbox behavior. Coordinate Auth grants and UI; reconcile master-only changes before promotion.

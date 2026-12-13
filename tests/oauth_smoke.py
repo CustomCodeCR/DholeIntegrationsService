@@ -18,19 +18,27 @@ def call(path, method="GET", data=None, bearer=None, basic=None, form=False):
             return response.status,json.loads(raw) if raw else None
     except HTTPError as e: return e.code,None
 root="/api/integrations/webhooks"
-staff=token("integrations.webhooks.read integrations.webhooks.manage")
-read=token("integrations.webhooks.read")
+sub_read="dhole.integrations.webhooks.subscriptions.view"
+create="dhole.integrations.webhooks.subscriptions.create"
+issue="dhole.integrations.webhooks.oauth.credentials.issue"
+enable="dhole.integrations.webhooks.subscriptions.set-enabled"
+staff=token(" ".join([sub_read,create,issue,enable]))
+read=token(sub_read)
 draft={"provider":"maersk-ci","product":"booking-status","authMethod":"oauth2"}
 code,sub=call(root+"/subscriptions","POST",draft,staff)
 assert code==201
 path=root+"/subscriptions/"+sub["id"]
 assert call(path+"/enabled","PUT",{"enabled":True},staff)[0]==409
 assert call(path+"/credentials","POST",bearer=read)[0]==403
-code,creds=call(path+"/credentials","POST",bearer=staff)
+assert call(path+"/credentials","POST",bearer=token(sub_read+" "+enable))[0]==403
+assert call(path+"/credentials","POST",bearer=token(issue))[0]==403
+assert call(path+"/credentials","POST",bearer=token("integrations.webhooks.read integrations.webhooks.manage"))[0]==403
+code,creds=call(path+"/credentials","POST",bearer=token(sub_read+" "+issue))
 assert code==200 and len(creds["clientSecret"])==64
 grant={"grant_type":"client_credentials","client_id":creds["clientId"],"client_secret":creds["clientSecret"]}
 assert call(creds["tokenPath"],"POST",grant,form=True)[0]==401
-assert call(path+"/enabled","PUT",{"enabled":True},staff)[0]==200
+assert call(path+"/enabled","PUT",{"enabled":True},token(sub_read+" "+issue))[0]==403
+assert call(path+"/enabled","PUT",{"enabled":True},token(sub_read+" "+enable))[0]==200
 assert call(creds["tokenPath"],"POST",dict(grant,client_secret="a"*64),form=True)[0]==401
 code,t=call(creds["tokenPath"],"POST",grant,form=True)
 assert code==200 and t["token_type"]=="Bearer" and t["expires_in"]==300
