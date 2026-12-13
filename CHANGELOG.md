@@ -1,3 +1,15 @@
+## [1.0.2] - 2026-12-13 (reconciliation candidate)
+
+- Reconcile master 0.4.0 foundation with candidate OAuth, carrier credentials and granular staff authorization; retain disabled production ingress, isolated staging smoke tests, migrations and outbox. Master changes are represented or superseded by the reviewed candidate. CI and coordinated staging pending.
+
+## [1.0.1] - 2026-12-12 (partial candidate; not deployable)
+
+- Update isolated runtime JWT smoke fixtures for all ten action scopes; assert independent read, mutation prerequisites, wrong-scope, legacy, wildcard and provider-token denials.
+
+## [1.0.0] - 2026-12-12 (partial candidate; not deployable)
+
+- Separate ten staff webhook, subscription, OAuth and carrier endpoints into exact scopes. Preserve existing read prerequisites, provider OAuth, encrypted credentials, idempotent receipt and outbox behavior. Coordinate Auth grants and UI; reconcile master-only changes before promotion.
+
 ## [0.6.1] - 2026-12-07
 
 - Add direct and public OAuth staging checks with sanitized HTTP diagnostics, no redirects and no raw secret logging. Preserve callback, deduplication and Redis checks. Avoid parsing empty readiness responses.

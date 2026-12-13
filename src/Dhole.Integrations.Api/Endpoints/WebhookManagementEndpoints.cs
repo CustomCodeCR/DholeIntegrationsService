@@ -7,9 +7,9 @@ public static class WebhookManagementEndpoints
 {
     public static void MapWebhookManagementEndpoints(this WebApplication app, bool ingressEnabled, string version)
     {
-        var group = app.MapGroup("/api/integrations/webhooks").RequireAuthorization("WebhookStaffRead");
+        var group = app.MapGroup("/api/integrations/webhooks");
         group.MapWebhookOAuthManagement(ingressEnabled);
-        group.MapGet("/status", () => Results.Ok(new { ingressEnabled, version }));
+        group.MapGet("/status", () => Results.Ok(new { ingressEnabled, version })).RequireAuthorization(WebhookStaffScopes.Status);
         group.MapGet("/subscriptions", async (NpgsqlDataSource db, int? page, int? pageSize, CancellationToken ct) =>
         {
             var (number, size, offset) = Normalize(page, pageSize);
@@ -30,9 +30,9 @@ public static class WebhookManagementEndpoints
                         authMethod = reader.GetString(3), enabled = reader.GetBoolean(4), createdAt = reader.GetDateTime(5), credentialsConfigured = reader.GetBoolean(6) });
             await tx.CommitAsync(ct);
             return Results.Ok(new { items, total, page = number, pageSize = size });
-        });
-        group.MapPost("/subscriptions", CreateDraftAsync).RequireAuthorization("WebhookStaffManage");
-        group.MapPut("/subscriptions/{id:guid}", UpdateDraftAsync).RequireAuthorization("WebhookStaffManage");
+        }).RequireAuthorization(WebhookStaffScopes.Subscriptions);
+        group.MapPost("/subscriptions", CreateDraftAsync).RequireAuthorization(WebhookStaffScopes.Create);
+        group.MapPut("/subscriptions/{id:guid}", UpdateDraftAsync).RequireAuthorization(WebhookStaffScopes.Edit);
         group.MapGet("/receipts", async (NpgsqlDataSource db, int? page, int? pageSize, CancellationToken ct) =>
         {
             var (number, size, offset) = Normalize(page, pageSize);
@@ -59,7 +59,7 @@ public static class WebhookManagementEndpoints
                         receivedAt = reader.GetDateTime(3), status = reader.GetString(4), attempts = reader.GetInt32(5) });
             await tx.CommitAsync(ct);
             return Results.Ok(new { items, total, page = number, pageSize = size });
-        });
+        }).RequireAuthorization(WebhookStaffScopes.Receipts);
     }
     public sealed record SubscriptionDraft(string? Provider, string? Product, string? AuthMethod);
 

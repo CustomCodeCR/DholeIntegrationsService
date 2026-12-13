@@ -19,11 +19,10 @@ public static class CarrierScheduleEndpoints
 
     public static void MapCarrierScheduleEndpoints(this WebApplication app)
     {
-        var group = app.MapGroup("/api/integrations/webhooks/carriers/{provider}")
-            .RequireAuthorization("WebhookStaffRead");
-        group.MapGet("/status", StatusAsync);
-        group.MapPut("/credentials", SaveCredentialsAsync).RequireAuthorization("WebhookStaffManage");
-        group.MapPost("/test", TestAsync).RequireAuthorization("WebhookStaffManage");
+        var group = app.MapGroup("/api/integrations/webhooks/carriers/{provider}");
+        group.MapGet("/status", StatusAsync).RequireAuthorization(WebhookStaffScopes.CarrierStatus);
+        group.MapPut("/credentials", SaveCredentialsAsync).RequireAuthorization(WebhookStaffScopes.CarrierCredentials);
+        group.MapPost("/test", TestAsync).RequireAuthorization(WebhookStaffScopes.CarrierTest);
     }
 
     private static async Task<IResult> StatusAsync(string provider, NpgsqlDataSource db, IWebHostEnvironment env, CancellationToken ct)
