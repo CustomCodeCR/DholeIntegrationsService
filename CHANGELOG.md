@@ -1,3 +1,7 @@
+## [1.0.4] - 2026-12-14
+
+- Report actual webhook outbox cycle readiness with bounded local evidence, including failures and idle cycles. Reuse existing native health checks. CI/staging pending.
+
 ## [1.0.3] - 2026-12-13
 
 - Align HTTP/1 and HTTP/2 request header limits with the bounded 128 KiB granular JWT budget used by Gateway and Auth. Retain all existing authorization, realtime and request body limits. CI/staging pending.
