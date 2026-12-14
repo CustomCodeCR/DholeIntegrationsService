@@ -9,4 +9,6 @@ builder.Services.AddPersistence(builder.Configuration);
 builder.Services.AddCustomCodeRedis(builder.Configuration);
 builder.Services.AddCustomCodeRedisStreams(builder.Configuration);
 builder.Services.AddHostedService<OutboxProcessor>();
+Dhole.WorkerHealth.WorkerReadiness.Install(builder.Services, "integrations-workers");
+Dhole.WorkerHealth.WorkerReadiness.Require("outbox", 120);
 await builder.Build().RunAsync();

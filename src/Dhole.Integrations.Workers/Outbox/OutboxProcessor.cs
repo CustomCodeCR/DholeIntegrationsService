@@ -11,7 +11,7 @@ public sealed class OutboxProcessor(NpgsqlDataSource db, IServiceScopeFactory sc
         {
             try { if (!await PublishOneAsync(stoppingToken)) await Task.Delay(1000,stoppingToken); }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
-            catch (Exception ex) { logger.LogWarning("Outbox unavailable: {ErrorType}",ex.GetType().Name); await Task.Delay(5000,stoppingToken); }
+            catch (Exception ex) { Dhole.WorkerHealth.WorkerReadiness.Record("outbox", false); logger.LogWarning("Outbox unavailable: {ErrorType}",ex.GetType().Name); await Task.Delay(5000,stoppingToken); }
         }
     }
     private async Task<bool> PublishOneAsync(CancellationToken ct)
@@ -28,7 +28,7 @@ public sealed class OutboxProcessor(NpgsqlDataSource db, IServiceScopeFactory sc
         WebhookReceivedEvent message; int attempts;
         await using(var reader=await select.ExecuteReaderAsync(ct))
         {
-            if(!await reader.ReadAsync(ct)) return false;
+            if(!await reader.ReadAsync(ct)) { Dhole.WorkerHealth.WorkerReadiness.Record("outbox", true); return false; }
             message=new(reader.GetGuid(0),reader.GetGuid(1),reader.GetGuid(2),reader.GetString(3),reader.GetString(4),reader.GetFieldValue<DateTimeOffset>(5));
             attempts=reader.GetInt32(6);
         }
@@ -54,6 +54,7 @@ public sealed class OutboxProcessor(NpgsqlDataSource db, IServiceScopeFactory sc
         if(!published) update.Parameters.AddWithValue("delay",(double)Math.Min(300,Math.Pow(2,Math.Min(attempts,8))));
         await update.ExecuteNonQueryAsync(ct);
         await tx.CommitAsync(ct);
+        Dhole.WorkerHealth.WorkerReadiness.Record("outbox", published);
         return true;
     }
 }
