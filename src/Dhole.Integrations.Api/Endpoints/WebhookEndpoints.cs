@@ -5,21 +5,32 @@ using Dhole.Integrations.Application.Features.Webhooks;
 using Dhole.Integrations.Domain.Webhooks;
 using Microsoft.AspNetCore.Http.Features;
 using Npgsql;
+using Microsoft.AspNetCore.Authentication;
 namespace Dhole.Integrations.Api.Endpoints;
 public static class WebhookEndpoints
 {
-    public static void MapWebhookEndpoints(this WebApplication app)
+    public static void MapWebhookEndpoints(this WebApplication app, bool legacyJwtEnabled)
     {
-        app.MapPost("/api/webhooks/{provider}/{product}", ReceiveAsync).RequireAuthorization("WebhookClient");
+        app.MapPost("/api/webhooks/{provider}/{product}", (string provider, string product, HttpContext http,
+            ISubscriptionReader subscriptions, ICommandDispatcher dispatcher, NpgsqlDataSource db, CancellationToken ct) =>
+            ReceiveAsync(provider,product,http,subscriptions,dispatcher,db,legacyJwtEnabled,ct)).AllowAnonymous();
     }
     private static async Task<IResult> ReceiveAsync(string provider, string product, HttpContext http,
-        ISubscriptionReader subscriptions, ICommandDispatcher dispatcher, CancellationToken ct)
+        ISubscriptionReader subscriptions, ICommandDispatcher dispatcher, NpgsqlDataSource db, bool legacyJwtEnabled, CancellationToken ct)
     {
-        if (!Guid.TryParse(http.User.FindFirst("sub")?.Value,out var id)) return Results.Forbid(authenticationSchemes:["WebhookClient"]);
+        var tokenId = await WebhookOAuthEndpoints.AuthenticateAsync(http,db,ct);
+        if (tokenId is null && legacyJwtEnabled)
+        {
+            var auth=await http.AuthenticateAsync("WebhookClient");
+            if(auth.Succeeded && auth.Principal is { } user && user.HasClaim("token_use","webhook_client") &&
+                user.FindAll("scope").SelectMany(c=>c.Value.Split(' ',StringSplitOptions.RemoveEmptyEntries)).Contains("integrations.webhooks.deliver",StringComparer.Ordinal) &&
+                user.FindFirst("provider")?.Value==provider && user.FindFirst("product")?.Value==product &&
+                Guid.TryParse(user.FindFirst("sub")?.Value,out var legacyId)) tokenId=legacyId;
+        }
+        if(tokenId is not Guid id) {http.Response.Headers.WWWAuthenticate="Bearer";return Results.Unauthorized();}
         var subscription = await subscriptions.FindOAuthAsync(id,ct);
-        if (subscription is null || !subscription.Enabled || subscription.Provider != provider || subscription.Product != product ||
-            http.User.FindFirst("provider")?.Value != provider || http.User.FindFirst("product")?.Value != product)
-            return Results.Forbid(authenticationSchemes:["WebhookClient"]);
+        if (subscription is null || !subscription.Enabled || subscription.Provider != provider || subscription.Product != product)
+            return Results.StatusCode(403);
         if (!http.Request.HasJsonContentType()) return Results.StatusCode(415);
         if (http.Request.ContentLength > WebhookReceiver.MaxPayloadBytes) return Results.StatusCode(413);
         var max = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
@@ -40,8 +51,8 @@ public static class WebhookEndpoints
         }
         catch (JsonException) { return Results.BadRequest(); }
         catch (ArgumentOutOfRangeException) { return Results.BadRequest(); }
-        catch (UnauthorizedAccessException) { return Results.Forbid(authenticationSchemes:["WebhookClient"]); }
-        catch (PostgresException ex) when (ex.SqlState=="42501") { return Results.Forbid(authenticationSchemes:["WebhookClient"]); }
+        catch (UnauthorizedAccessException) { return Results.StatusCode(403); }
+        catch (PostgresException ex) when (ex.SqlState=="42501") { return Results.StatusCode(403); }
         catch (NpgsqlException) { return Results.StatusCode(503); }
         finally { ArrayPool<byte>.Shared.Return(rented,clearArray:true); }
     }

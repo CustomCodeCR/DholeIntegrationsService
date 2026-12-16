@@ -1,3 +1,40 @@
+## [1.0.4] - 2026-12-14
+
+- Report actual webhook outbox cycle readiness with bounded local evidence, including failures and idle cycles. Reuse existing native health checks. CI/staging pending.
+
+## [1.0.3] - 2026-12-13
+
+- Align HTTP/1 and HTTP/2 request header limits with the bounded 128 KiB granular JWT budget used by Gateway and Auth. Retain all existing authorization, realtime and request body limits. CI/staging pending.
+
+## [1.0.2] - 2026-12-13 (reconciliation candidate)
+
+- Reconcile master 0.4.0 foundation with candidate OAuth, carrier credentials and granular staff authorization; retain disabled production ingress, isolated staging smoke tests, migrations and outbox. Master changes are represented or superseded by the reviewed candidate. CI and coordinated staging pending.
+
+## [1.0.1] - 2026-12-12 (partial candidate; not deployable)
+
+- Update isolated runtime JWT smoke fixtures for all ten action scopes; assert independent read, mutation prerequisites, wrong-scope, legacy, wildcard and provider-token denials.
+
+## [1.0.0] - 2026-12-12 (partial candidate; not deployable)
+
+- Separate ten staff webhook, subscription, OAuth and carrier endpoints into exact scopes. Preserve existing read prerequisites, provider OAuth, encrypted credentials, idempotent receipt and outbox behavior. Coordinate Auth grants and UI; reconcile master-only changes before promotion.
+
+## [0.6.1] - 2026-12-07
+
+- Add direct and public OAuth staging checks with sanitized HTTP diagnostics, no redirects and no raw secret logging. Preserve callback, deduplication and Redis checks. Avoid parsing empty readiness responses.
+
+## [0.6.0] - 2026-12-07
+
+- Add explicit allowlisted Commercial Schedules vessel-by-port probe, backward-compatible route probe, HTTP diagnostics and safe response metadata. Retain staging-only, quotas, scopes and no raw provider payload.
+
+## [0.5.1] - 2026-12-07
+
+- Enable OAuth ingress only in the develop staging deployment, preserve production disabled, and verify public token exchange, scoped delivery, duplicate protection and Redis publication using a disposable synthetic subscription.
+
+# Changelog
+
+## [0.5.0] - 2026-12-07
+- Candidate: inbound OAuth client credentials, hashed secrets and access tokens, scoped delivery, rotation and revocation. Existing deployment remains disabled pending coordinated validation.
+
 ## [0.4.0] - 2026-12-07 (candidate)
 
 - Generalize encrypted credential store and staff API to validated provider slugs, preserving Hapag-Lloyd compatibility. Maersk Consumer Key/Secret and optional encrypted customer codes; unregistered providers can store credentials but cannot initiate outbound calls. One active pair per provider/environment.

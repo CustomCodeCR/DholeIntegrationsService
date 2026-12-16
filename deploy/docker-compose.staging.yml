@@ -6,7 +6,7 @@ services:
       ASPNETCORE_ENVIRONMENT: ${DHOLE_INTEGRATIONS_ENVIRONMENT:?required}
       ASPNETCORE_HTTP_PORTS: "8080"
       Postgres__ConnectionString: "Host=postgres;Port=5432;Database=dhole_webhooks;Username=${POSTGRES_USER:?required};Password=${POSTGRES_PASSWORD:?required}"
-      Webhooks__Enabled: "false"
+      Webhooks__Enabled: ${DHOLE_WEBHOOK_INGRESS_ENABLED:?required}
       Auth__Jwt__Issuer: ${JWT_ISSUER:-DholeAuthService}
       Auth__Jwt__Audience: ${JWT_AUDIENCE:-DholeEcosystem}
       Auth__Jwt__SecretKey: ${AUTH_JWT_SECRET:-${JWT_SECRET:?required}}

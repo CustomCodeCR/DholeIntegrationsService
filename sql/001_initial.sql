@@ -83,3 +83,15 @@ CREATE TABLE IF NOT EXISTS integrations.carrier_credential_audit (
     provider text NOT NULL, revision bigint NOT NULL, actor text NOT NULL CHECK (length(actor) BETWEEN 1 AND 200),
     changed_at timestamptz NOT NULL DEFAULT clock_timestamp(), PRIMARY KEY(provider, revision)
 );
+
+CREATE TABLE IF NOT EXISTS integrations.webhook_oauth_credentials (
+    subscription_id uuid PRIMARY KEY REFERENCES integrations.subscriptions(id),
+    secret_hash bytea NOT NULL CHECK (octet_length(secret_hash)=32),
+    rotated_at timestamptz NOT NULL DEFAULT clock_timestamp()
+);
+CREATE TABLE IF NOT EXISTS integrations.webhook_oauth_tokens (
+    token_hash bytea PRIMARY KEY CHECK (octet_length(token_hash)=32),
+    subscription_id uuid NOT NULL REFERENCES integrations.webhook_oauth_credentials(subscription_id),
+    expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS webhook_oauth_tokens_subscription_expiry ON integrations.webhook_oauth_tokens(subscription_id,expires_at);
